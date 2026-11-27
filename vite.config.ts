@@ -15,4 +15,13 @@ export default defineConfig({
     // nitro/vite builds from this
     server: { entry: "server" },
   },
+  vite: {
+    server: {
+      proxy: {
+        "/api": {
+          target: process.env["VITE_API_PROXY_TARGET"] || "http://localhost:5000",
+        },
+      },
+    },
+  },
 });

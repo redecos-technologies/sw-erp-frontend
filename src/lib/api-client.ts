@@ -34,7 +34,9 @@ import type {
   UserPublicRecord,
 } from "@/types/api";
 
-const rawBaseUrl = (import.meta.env["VITE_API_BASE_URL"] as string | undefined) ?? "http://localhost:5000/api/v1";
+const defaultBaseUrl =
+  typeof window !== "undefined" && import.meta.env.DEV ? "/api/v1" : "http://localhost:5000/api/v1";
+const rawBaseUrl = (import.meta.env["VITE_API_BASE_URL"] as string | undefined) ?? defaultBaseUrl;
 export const API_BASE_URL = rawBaseUrl.replace(/\/+$/, "");
 
 export class ApiError extends Error {
