@@ -10,33 +10,105 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ErpRouteImport } from './routes/_erp'
+import { Route as ErpCalendarRouteImport } from './routes/_erp.calendar'
+import { Route as ErpDashboardRouteImport } from './routes/_erp.dashboard'
+import { Route as ErpCompanyIndexRouteImport } from './routes/_erp.company.index'
+import { Route as ErpCompanyEditRouteImport } from './routes/_erp.company.edit'
+import { Route as ErpModulesModuleRouteImport } from './routes/_erp.modules.$module'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ErpRoute = ErpRouteImport.update({
+  id: '/_erp',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ErpCalendarRoute = ErpCalendarRouteImport.update({
+  id: '/calendar',
+  path: '/calendar',
+  getParentRoute: () => ErpRoute,
+} as any)
+const ErpDashboardRoute = ErpDashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
+  getParentRoute: () => ErpRoute,
+} as any)
+const ErpCompanyIndexRoute = ErpCompanyIndexRouteImport.update({
+  id: '/company/',
+  path: '/company/',
+  getParentRoute: () => ErpRoute,
+} as any)
+const ErpCompanyEditRoute = ErpCompanyEditRouteImport.update({
+  id: '/company/edit',
+  path: '/company/edit',
+  getParentRoute: () => ErpRoute,
+} as any)
+const ErpModulesModuleRoute = ErpModulesModuleRouteImport.update({
+  id: '/modules/$module',
+  path: '/modules/$module',
+  getParentRoute: () => ErpRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/calendar': typeof ErpCalendarRoute
+  '/dashboard': typeof ErpDashboardRoute
+  '/company/edit': typeof ErpCompanyEditRoute
+  '/modules/$module': typeof ErpModulesModuleRoute
+  '/company/': typeof ErpCompanyIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/calendar': typeof ErpCalendarRoute
+  '/dashboard': typeof ErpDashboardRoute
+  '/company/edit': typeof ErpCompanyEditRoute
+  '/modules/$module': typeof ErpModulesModuleRoute
+  '/company': typeof ErpCompanyIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/_erp': typeof ErpRouteWithChildren
+  '/_erp/calendar': typeof ErpCalendarRoute
+  '/_erp/dashboard': typeof ErpDashboardRoute
+  '/_erp/company/edit': typeof ErpCompanyEditRoute
+  '/_erp/modules/$module': typeof ErpModulesModuleRoute
+  '/_erp/company/': typeof ErpCompanyIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/calendar'
+    | '/dashboard'
+    | '/company/edit'
+    | '/modules/$module'
+    | '/company/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/calendar'
+    | '/dashboard'
+    | '/company/edit'
+    | '/modules/$module'
+    | '/company'
+  id:
+    | '__root__'
+    | '/'
+    | '/_erp'
+    | '/_erp/calendar'
+    | '/_erp/dashboard'
+    | '/_erp/company/edit'
+    | '/_erp/modules/$module'
+    | '/_erp/company/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ErpRoute: typeof ErpRouteWithChildren
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +120,72 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_erp': {
+      id: '/_erp'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof ErpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_erp/calendar': {
+      id: '/_erp/calendar'
+      path: '/calendar'
+      fullPath: '/calendar'
+      preLoaderRoute: typeof ErpCalendarRouteImport
+      parentRoute: typeof ErpRoute
+    }
+    '/_erp/dashboard': {
+      id: '/_erp/dashboard'
+      path: '/dashboard'
+      fullPath: '/dashboard'
+      preLoaderRoute: typeof ErpDashboardRouteImport
+      parentRoute: typeof ErpRoute
+    }
+    '/_erp/company/': {
+      id: '/_erp/company/'
+      path: '/company'
+      fullPath: '/company/'
+      preLoaderRoute: typeof ErpCompanyIndexRouteImport
+      parentRoute: typeof ErpRoute
+    }
+    '/_erp/company/edit': {
+      id: '/_erp/company/edit'
+      path: '/company/edit'
+      fullPath: '/company/edit'
+      preLoaderRoute: typeof ErpCompanyEditRouteImport
+      parentRoute: typeof ErpRoute
+    }
+    '/_erp/modules/$module': {
+      id: '/_erp/modules/$module'
+      path: '/modules/$module'
+      fullPath: '/modules/$module'
+      preLoaderRoute: typeof ErpModulesModuleRouteImport
+      parentRoute: typeof ErpRoute
+    }
   }
 }
 
+interface ErpRouteChildren {
+  ErpCalendarRoute: typeof ErpCalendarRoute
+  ErpDashboardRoute: typeof ErpDashboardRoute
+  ErpCompanyEditRoute: typeof ErpCompanyEditRoute
+  ErpModulesModuleRoute: typeof ErpModulesModuleRoute
+  ErpCompanyIndexRoute: typeof ErpCompanyIndexRoute
+}
+
+const ErpRouteChildren: ErpRouteChildren = {
+  ErpCalendarRoute: ErpCalendarRoute,
+  ErpDashboardRoute: ErpDashboardRoute,
+  ErpCompanyEditRoute: ErpCompanyEditRoute,
+  ErpModulesModuleRoute: ErpModulesModuleRoute,
+  ErpCompanyIndexRoute: ErpCompanyIndexRoute,
+}
+
+const ErpRouteWithChildren = ErpRoute._addFileChildren(ErpRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ErpRoute: ErpRouteWithChildren,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
