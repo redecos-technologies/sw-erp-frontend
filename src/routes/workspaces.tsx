@@ -20,7 +20,7 @@ export const Route = createFileRoute("/workspaces")({
 const SCREENS: [string, string][] = [["device-setup", "First device setup"], ["webauthn", "WebAuthn"], ["device-enroll", "Additional device"], ["device-pending", "Device pending"], ["device-rejected", "Device rejected"], ["device-revoked", "Device revoked"], ["session-expired", "Session expired"], ["unauthorized", "Unauthorized"], ["forgot-password", "Forgot password (future)"], ["reset-password", "Reset password (future)"], ["recovery-codes", "Recovery codes (future)"], ["owner-recovery", "Owner recovery (future)"]];
 
 function RoleSelector() {
-  const { setRole } = useErp();
+  const { setRole, isAuthenticated, clearAuthSession } = useErp();
   const navigate = useNavigate();
   return (
     <div className="min-h-screen bg-background">
@@ -36,7 +36,7 @@ function RoleSelector() {
         <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Each role sees its own navigation, dashboard and calendar. You can switch roles at any time from the top bar.</p>
         <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {ROLES.map((r, i) => (
-            <button key={r.id} type="button" onClick={() => { setRole(r.id); navigate({ to: "/dashboard" }); }}
+            <button key={r.id} type="button" onClick={() => { if (isAuthenticated) clearAuthSession(); setRole(r.id); navigate({ to: "/dashboard" }); }}
               className="group rounded-lg border bg-card p-4 text-left shadow-card transition-colors hover:border-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
               <div className="flex items-center justify-between"><span className="rounded bg-sidebar px-1.5 py-0.5 font-mono text-[10px] font-semibold text-sidebar-accent-foreground">ROLE {i + 1}</span><ArrowRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" /></div>
               <p className="mt-3 text-sm font-semibold">{r.label}</p>

@@ -1,4 +1,4 @@
-import { Link, useRouterState } from "@tanstack/react-router";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { ChevronDown, LogOut } from "lucide-react";
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader,
@@ -8,6 +8,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { LogoMark } from "@/components/common/logo";
 import { useErp } from "@/context/erp-context";
+import { usePendingDevicesQuery } from "@/hooks/use-erp-queries";
 import { hrefOf, navForRole, type NavItem } from "@/config/navigation";
 import { roleLabel, roleUser } from "@/config/roles";
 import { COMPANY } from "@/data/company";
@@ -25,16 +26,27 @@ function ItemLink({ item, active }: { item: NavItem; active: boolean }) {
   );
 }
 
-export const initials = (n: string) => n.split(" ").map((p) => p[0]).join("").slice(0, 2);
+export const initials = (n: string) => n.split(" ").filter(Boolean).map((p) => p[0]).join("").slice(0, 2).toUpperCase();
 
 export function AppSidebar() {
-  const { role } = useErp();
+  const { role, isAuthenticated, authUser, company, logout } = useErp();
+  const navigate = useNavigate();
   const { state } = useSidebar();
   const collapsed = state === "collapsed";
   const path = useRouterState({ select: (s) => s.location.pathname });
   const groups = navForRole(role);
+  const { data: pendingDevices } = usePendingDevicesQuery();
+
   const isActive = (i: NavItem) => { const h = hrefOf(i.target); return path === h || path.startsWith(`${h}/`); };
-  const user = roleUser(role);
+  const userName = isAuthenticated && authUser ? authUser.fullName : roleUser(role);
+  const companyLabel = isAuthenticated && company ? company.name : COMPANY.shortName;
+
+  const handleLogout = async () => {
+    if (isAuthenticated) {
+      await logout();
+    }
+    await navigate({ to: "/login" });
+  };
 
   return (
     <Sidebar collapsible="icon">
@@ -44,7 +56,7 @@ export function AppSidebar() {
           {!collapsed && (
             <div className="min-w-0 leading-tight">
               <p className="truncate text-sm font-semibold text-sidebar-accent-foreground">Single Window ERP</p>
-              <p className="truncate text-[11px] text-sidebar-foreground/70">{COMPANY.shortName}</p>
+              <p className="truncate text-[11px] text-sidebar-foreground/70">{companyLabel}</p>
             </div>
           )}
         </div>
@@ -64,16 +76,22 @@ export function AppSidebar() {
                 <CollapsibleContent>
                   <SidebarGroupContent>
                     <SidebarMenu>
-                      {g.items.map((item) => (
-                        <SidebarMenuItem key={item.title}>
-                          <ItemLink item={item} active={isActive(item)} />
-                          {item.badge && (
-                            <SidebarMenuBadge className={cn("rounded px-1.5 text-[10px] font-semibold", item.badgeTone === "warning" ? "bg-warning text-warning-foreground" : "bg-primary text-primary-foreground")}>
-                              {item.badge}
-                            </SidebarMenuBadge>
-                          )}
-                        </SidebarMenuItem>
-                      ))}
+                      {g.items.map((item) => {
+                        const badgeCount =
+                          item.target.kind === "path" && item.target.to === "/devices" && isAuthenticated
+                            ? (pendingDevices?.length ?? 0) || undefined
+                            : item.badge;
+                        return (
+                          <SidebarMenuItem key={item.title}>
+                            <ItemLink item={item} active={isActive(item)} />
+                            {badgeCount !== undefined && (
+                              <SidebarMenuBadge className={cn("rounded px-1.5 text-[10px] font-semibold", item.badgeTone === "warning" ? "bg-warning text-warning-foreground" : "bg-primary text-primary-foreground")}>
+                                {badgeCount}
+                              </SidebarMenuBadge>
+                            )}
+                          </SidebarMenuItem>
+                        );
+                      })}
                     </SidebarMenu>
                   </SidebarGroupContent>
                 </CollapsibleContent>
@@ -87,17 +105,17 @@ export function AppSidebar() {
           <SidebarMenuItem>
             <SidebarMenuButton asChild size="lg" tooltip="My profile">
               <Link to="/profile">
-                <Avatar className="size-8 rounded-md"><AvatarFallback className="rounded-md bg-sidebar-primary text-xs text-sidebar-primary-foreground">{initials(user)}</AvatarFallback></Avatar>
+                <Avatar className="size-8 rounded-md"><AvatarFallback className="rounded-md bg-sidebar-primary text-xs text-sidebar-primary-foreground">{initials(userName)}</AvatarFallback></Avatar>
                 <div className="min-w-0 leading-tight">
-                  <p className="truncate text-sm font-medium text-sidebar-accent-foreground">{user}</p>
+                  <p className="truncate text-sm font-medium text-sidebar-accent-foreground">{userName}</p>
                   <p className="truncate text-[11px] text-sidebar-foreground/70">{roleLabel(role)}</p>
                 </div>
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>
-            <SidebarMenuButton asChild tooltip="Log out" size="sm">
-              <Link to="/login"><LogOut className="size-4" /><span>Log out</span></Link>
+            <SidebarMenuButton tooltip="Log out" size="sm" onClick={() => void handleLogout()}>
+              <LogOut className="size-4" /><span>Log out</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>

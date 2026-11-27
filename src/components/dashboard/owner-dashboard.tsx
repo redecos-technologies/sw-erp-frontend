@@ -5,13 +5,13 @@ import { KpiCard, KpiGrid } from "@/components/common/kpi-card";
 import { StatusBadge } from "@/components/common/status-badge";
 import { CalendarDashboard } from "@/components/calendar/calendar-dashboard";
 import { WORK_ORDERS, INVOICES, inrCompact } from "@/data/master";
-import { DEVICES } from "@/data/security";
+import { usePendingDevicesQuery } from "@/hooks/use-erp-queries";
 import { OutputChart, QualityChart, RevenueChart, UtilizationChart } from "./charts";
 import { Grid, ListCard, WorkOrderTable, useRelDate } from "./widgets";
 
 export function OwnerDashboard() {
   const rel = useRelDate();
-  const pending = DEVICES.filter((d) => d.status === "PENDING");
+  const { data: pending = [] } = usePendingDevicesQuery();
   const outstanding = INVOICES.filter((i) => i.status !== "PAID").reduce((s, i) => s + i.amount, 0);
   return (
     <CalendarDashboard title="Executive operations calendar">
@@ -32,7 +32,7 @@ export function OwnerDashboard() {
         <ListCard title="Upcoming deliveries" description="Read-only executive view"
           items={WORK_ORDERS.filter((w) => Number(w.due) >= 0).sort((a, b) => Number(a.due) - Number(b.due)).slice(0, 5).map((w) => ({ key: w.id, primary: `${w.id} · ${w.title}`, secondary: w.customer, right: <span className="tabular text-xs font-medium">{rel(w.due)}</span> }))} />
         <ListCard title="Pending device approvals" description="Owner-only governance"
-          items={pending.map((d) => ({ key: d.id, primary: d.name, secondary: `${d.userName} · ${d.platform}`, right: <Button asChild size="sm" variant="outline" className="h-7 text-xs"><Link to="/devices/$deviceId" params={{ deviceId: d.id }}><MonitorSmartphone className="size-3" />Review</Link></Button> }))} />
+          items={pending.map((d) => ({ key: d.id, primary: d.name, secondary: `${d.userName} · ${d.authenticator}`, right: <Button asChild size="sm" variant="outline" className="h-7 text-xs"><Link to="/devices/$deviceId" params={{ deviceId: d.id }}><MonitorSmartphone className="size-3" />Review</Link></Button> }))} />
         <ListCard title="Urgent work order requests"
           items={WORK_ORDERS.filter((w) => w.status === "DELAYED" || w.status === "AWAITING_PLANNING").map((w) => ({ key: w.id, primary: `${w.id} · ${w.title}`, secondary: w.customer, right: <StatusBadge status={w.status} /> }))} />
       </Grid>

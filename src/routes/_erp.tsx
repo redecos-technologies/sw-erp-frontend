@@ -3,10 +3,25 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AppSidebar } from "@/components/layout/app-sidebar";
 import { TopBar } from "@/components/layout/top-bar";
+import { Spinner } from "@/components/common/states";
+import { useErp } from "@/context/erp-context";
 
 export const Route = createFileRoute("/_erp")({ component: AppShell });
 
 function AppShell() {
+  const { isAuthLoading } = useErp();
+
+  if (isAuthLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background">
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Spinner />
+          Restoring session…
+        </div>
+      </div>
+    );
+  }
+
   return (
     <TooltipProvider delayDuration={200}>
       <SidebarProvider>

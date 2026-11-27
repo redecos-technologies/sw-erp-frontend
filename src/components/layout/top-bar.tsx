@@ -1,5 +1,5 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { Bell, Moon, Search, Sun, User, Lock, LogOut, Repeat } from "lucide-react";
+import { Bell, Moon, Search, Sun, User, Lock, LogOut, Repeat, ShieldCheck } from "lucide-react";
 import { format } from "date-fns";
 import { Fragment } from "react";
 import { SidebarTrigger } from "@/components/ui/sidebar";
@@ -37,10 +37,19 @@ function useCrumbs() {
 }
 
 export function TopBar() {
-  const { role, setRole, theme, setTheme, today, timezone } = useErp();
+  const { role, setRole, theme, setTheme, today, timezone, isAuthenticated, authUser, company, logout } = useErp();
   const navigate = useNavigate();
   const crumbs = useCrumbs();
-  const user = roleUser(role);
+  const userName = isAuthenticated && authUser ? authUser.fullName : roleUser(role);
+  const companyLabel = isAuthenticated && company ? company.name : COMPANY.shortName;
+
+  const handleLogout = async () => {
+    if (isAuthenticated) {
+      await logout();
+    }
+    await navigate({ to: "/login" });
+  };
+
   return (
     <header className="sticky top-0 z-20 flex h-12 shrink-0 items-center gap-2 border-b bg-card px-3">
       <SidebarTrigger className="shrink-0" />
@@ -61,22 +70,29 @@ export function TopBar() {
           <Input aria-label="Global search" placeholder="Search work orders, batches, machines…" className="h-8 w-72 pl-8 text-xs" />
         </div>
         <div className="hidden text-right leading-tight xl:block">
-          <p className="text-[11px] font-medium">{COMPANY.shortName}</p>
+          <p className="max-w-44 truncate text-[11px] font-medium">{companyLabel}</p>
           <p className="text-[10px] text-muted-foreground">{format(today, "EEE, d MMM yyyy")} · {timezone}</p>
         </div>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="sm" className="h-8 gap-1.5 border-dashed border-warning/60 text-xs">
-              <Repeat className="size-3.5" /><span className="hidden sm:inline">Demo role:</span> {roleLabel(role)}
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-64">
-            <DropdownMenuLabel className="text-xs">Demonstration role selector</DropdownMenuLabel>
-            <DropdownMenuRadioGroup value={role} onValueChange={(v) => { setRole(v as Role); navigate({ to: "/dashboard" }); }}>
-              {ROLES.map((r) => <DropdownMenuRadioItem key={r.id} value={r.id} className="text-xs">{r.label}<span className="ml-auto text-muted-foreground">{r.user.split(" ")[0]}</span></DropdownMenuRadioItem>)}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        {isAuthenticated ? (
+          <span className="hidden items-center gap-1 rounded-md border bg-muted/40 px-2 py-1 text-xs font-medium sm:inline-flex">
+            <ShieldCheck className="size-3.5 text-success" />
+            {roleLabel(role)}
+          </span>
+        ) : (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm" className="h-8 gap-1.5 border-dashed border-warning/60 text-xs">
+                <Repeat className="size-3.5" /><span className="hidden sm:inline">Demo role:</span> {roleLabel(role)}
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-64">
+              <DropdownMenuLabel className="text-xs">Demonstration role selector</DropdownMenuLabel>
+              <DropdownMenuRadioGroup value={role} onValueChange={(v) => { setRole(v as Role); navigate({ to: "/dashboard" }); }}>
+                {ROLES.map((r) => <DropdownMenuRadioItem key={r.id} value={r.id} className="text-xs">{r.label}<span className="ml-auto text-muted-foreground">{r.user.split(" ")[0]}</span></DropdownMenuRadioItem>)}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
         <Button variant="ghost" size="icon" className="size-8" aria-label="Toggle theme" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
           {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
         </Button>
@@ -88,11 +104,11 @@ export function TopBar() {
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="icon" className="size-8" aria-label="Profile menu">
-              <Avatar className="size-7 rounded-md"><AvatarFallback className="rounded-md bg-primary text-[10px] text-primary-foreground">{initials(user)}</AvatarFallback></Avatar>
+              <Avatar className="size-7 rounded-md"><AvatarFallback className="rounded-md bg-primary text-[10px] text-primary-foreground">{initials(userName)}</AvatarFallback></Avatar>
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
-            <DropdownMenuLabel><p className="text-sm">{user}</p><p className="text-xs font-normal text-muted-foreground">{roleLabel(role)}</p></DropdownMenuLabel>
+            <DropdownMenuLabel><p className="truncate text-sm">{userName}</p><p className="text-xs font-normal text-muted-foreground">{roleLabel(role)}</p></DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild><Link to="/profile"><User className="size-4" /> My profile</Link></DropdownMenuItem>
             <DropdownMenuItem asChild><Link to="/security"><Lock className="size-4" /> Security</Link></DropdownMenuItem>
@@ -106,7 +122,9 @@ export function TopBar() {
               </DropdownMenuSubContent>
             </DropdownMenuSub>
             <DropdownMenuSeparator />
-            <DropdownMenuItem asChild><Link to="/login"><LogOut className="size-4" /> Log out</Link></DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => void handleLogout()}>
+              <LogOut className="size-4" /> Log out
+            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>

@@ -21,12 +21,13 @@ export const Route = createFileRoute("/_erp/dashboard")({
 const VIEWS = { owner: OwnerDashboard, admin: AdminDashboard, planner: PlannerDashboard, shopfloor: ShopFloorDashboard, qc: QcDashboard, dispatch: DispatchDashboard };
 
 function Dashboard() {
-  const { role } = useErp();
+  const { role, isAuthenticated, authUser } = useErp();
   const meta = ROLES.find((r) => r.id === role);
   const View = VIEWS[role];
+  const displayName = isAuthenticated && authUser ? authUser.fullName : roleUser(role);
   return (
     <>
-      <PageHeader eyebrow={`${meta?.label} workspace`} title={`Good day, ${roleUser(role).split(" ")[0]}`} description={meta?.description} />
+      <PageHeader eyebrow={`${meta?.label} workspace`} title={`Good day, ${displayName.split(" ")[0]}`} description={meta?.description} />
       <View />
     </>
   );

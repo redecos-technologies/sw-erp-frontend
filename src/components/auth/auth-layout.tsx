@@ -26,7 +26,7 @@ export function AuthLayout({ title, description, children, badge }: { title: str
           <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
           {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
           <div className="mt-6">{children}</div>
-          <p className="mt-8 border-t pt-4 text-[11px] text-muted-foreground">Design preview — sign-in is not connected yet. <Link to="/workspaces" className="text-primary hover:underline">Open demo workspaces</Link></p>
+          <p className="mt-8 border-t pt-4 text-[11px] text-muted-foreground">Protected by WebAuthn passkeys &amp; Owner-approved devices. <Link to="/workspaces" className="text-primary hover:underline">Open demo workspaces</Link></p>
         </div>
       </main>
     </div>
