@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as ErpRouteImport } from './routes/_erp'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as RegisterRouteImport } from './routes/register'
+import { Route as WorkspacesRouteImport } from './routes/workspaces'
 import { Route as ErpCalendarRouteImport } from './routes/_erp.calendar'
 import { Route as ErpDashboardRouteImport } from './routes/_erp.dashboard'
 import { Route as ErpProfileRouteImport } from './routes/_erp.profile'
@@ -46,6 +47,11 @@ const LoginRoute = LoginRouteImport.update({
 const RegisterRoute = RegisterRouteImport.update({
   id: '/register',
   path: '/register',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WorkspacesRoute = WorkspacesRouteImport.update({
+  id: '/workspaces',
+  path: '/workspaces',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ErpCalendarRoute = ErpCalendarRouteImport.update({
@@ -128,6 +134,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/register': typeof RegisterRoute
+  '/workspaces': typeof WorkspacesRoute
   '/calendar': typeof ErpCalendarRoute
   '/dashboard': typeof ErpDashboardRoute
   '/profile': typeof ErpProfileRoute
@@ -148,6 +155,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/register': typeof RegisterRoute
+  '/workspaces': typeof WorkspacesRoute
   '/calendar': typeof ErpCalendarRoute
   '/dashboard': typeof ErpDashboardRoute
   '/profile': typeof ErpProfileRoute
@@ -170,6 +178,7 @@ export interface FileRoutesById {
   '/_erp': typeof ErpRouteWithChildren
   '/login': typeof LoginRoute
   '/register': typeof RegisterRoute
+  '/workspaces': typeof WorkspacesRoute
   '/_erp/calendar': typeof ErpCalendarRoute
   '/_erp/dashboard': typeof ErpDashboardRoute
   '/_erp/profile': typeof ErpProfileRoute
@@ -192,6 +201,7 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/register'
+    | '/workspaces'
     | '/calendar'
     | '/dashboard'
     | '/profile'
@@ -212,6 +222,7 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/register'
+    | '/workspaces'
     | '/calendar'
     | '/dashboard'
     | '/profile'
@@ -233,6 +244,7 @@ export interface FileRouteTypes {
     | '/_erp'
     | '/login'
     | '/register'
+    | '/workspaces'
     | '/_erp/calendar'
     | '/_erp/dashboard'
     | '/_erp/profile'
@@ -255,6 +267,7 @@ export interface RootRouteChildren {
   ErpRoute: typeof ErpRouteWithChildren
   LoginRoute: typeof LoginRoute
   RegisterRoute: typeof RegisterRoute
+  WorkspacesRoute: typeof WorkspacesRoute
   AuthScreenRoute: typeof AuthScreenRoute
 }
 
@@ -286,6 +299,13 @@ declare module '@tanstack/react-router' {
       path: '/register'
       fullPath: '/register'
       preLoaderRoute: typeof RegisterRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/workspaces': {
+      id: '/workspaces'
+      path: '/workspaces'
+      fullPath: '/workspaces'
+      preLoaderRoute: typeof WorkspacesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_erp/calendar': {
@@ -437,6 +457,7 @@ const rootRouteChildren: RootRouteChildren = {
   ErpRoute: ErpRouteWithChildren,
   LoginRoute: LoginRoute,
   RegisterRoute: RegisterRoute,
+  WorkspacesRoute: WorkspacesRoute,
   AuthScreenRoute: AuthScreenRoute,
 }
 export const routeTree = rootRouteImport

@@ -6,7 +6,7 @@ const TONE = { default: "text-primary bg-primary/10", success: "text-success bg-
 
 export function KpiCard({ label, value, hint, icon: Icon, tone = "default", trend }: Props) {
   return (
-    <div className="rounded-lg border bg-card p-3.5 shadow-card">
+    <div className="relative overflow-hidden rounded-lg border bg-card p-3.5 shadow-card"><span aria-hidden className="absolute inset-x-0 top-0 h-px bg-neon-gradient opacity-70" />
       <div className="flex items-start justify-between gap-2">
         <p className="text-xs font-medium text-muted-foreground">{label}</p>
         {Icon && <span className={cn("grid size-7 shrink-0 place-items-center rounded-md", TONE[tone])}><Icon className="size-3.5" /></span>}

@@ -178,3 +178,67 @@
   }
   .tabular { font-variant-numeric: tabular-nums; }
 }
+
+/* Futuristic layer: neon glow, tech grid, scanline accents */
+:root {
+  --neon: oklch(0.78 0.14 210);
+  --neon-violet: oklch(0.6 0.22 285);
+  --space: oklch(0.16 0.04 262);
+  --space-foreground: oklch(0.96 0.01 250);
+  --gradient-neon: linear-gradient(120deg, var(--primary), var(--neon));
+  --shadow-glow: 0 0 0 1px color-mix(in oklab, var(--primary) 25%, transparent), 0 8px 30px -8px color-mix(in oklab, var(--primary) 35%, transparent);
+}
+@theme inline {
+  --color-neon: var(--neon);
+  --color-neon-violet: var(--neon-violet);
+  --color-space: var(--space);
+  --color-space-foreground: var(--space-foreground);
+  --shadow-glow: var(--shadow-glow);
+}
+
+@utility bg-tech-grid {
+  background-image:
+    linear-gradient(color-mix(in oklab, var(--neon) 12%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in oklab, var(--neon) 12%, transparent) 1px, transparent 1px);
+  background-size: 44px 44px;
+}
+@utility text-neon-gradient {
+  background-image: var(--gradient-neon);
+  background-clip: text;
+  color: transparent;
+}
+@utility bg-neon-gradient { background-image: var(--gradient-neon); }
+@utility glow-card {
+  position: relative;
+  transition: box-shadow 200ms, border-color 200ms;
+  &:hover { box-shadow: var(--shadow-glow); border-color: color-mix(in oklab, var(--primary) 45%, var(--border)); }
+}
+
+@keyframes float-y { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-10px) } }
+@keyframes scan { 0% { transform: translateY(-100%) } 100% { transform: translateY(400%) } }
+@keyframes pulse-ring { 0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--neon) 60%, transparent) } 100% { box-shadow: 0 0 0 10px transparent } }
+@utility animate-float { animation: float-y 6s ease-in-out infinite; }
+@utility animate-scan { animation: scan 4s linear infinite; }
+@utility animate-pulse-ring { animation: pulse-ring 1.8s ease-out infinite; }
+
+@layer base {
+  body {
+    background-image: radial-gradient(1200px 500px at 100% -10%, color-mix(in oklab, var(--primary) 7%, transparent), transparent 60%);
+    background-attachment: fixed;
+  }
+  [data-sidebar="sidebar"] {
+    background-image:
+      radial-gradient(400px 260px at 0% 0%, color-mix(in oklab, var(--neon) 14%, transparent), transparent 70%),
+      linear-gradient(color-mix(in oklab, var(--neon) 5%, transparent) 1px, transparent 1px),
+      linear-gradient(90deg, color-mix(in oklab, var(--neon) 5%, transparent) 1px, transparent 1px);
+    background-size: auto, 32px 32px, 32px 32px;
+  }
+  [data-sidebar="menu-button"][data-active="true"] {
+    box-shadow: inset 2px 0 0 var(--neon), 0 0 18px -6px var(--neon);
+  }
+  .shadow-card { transition: box-shadow 200ms, border-color 200ms; }
+  .shadow-card:hover { box-shadow: var(--shadow-glow); }
+  @media (prefers-reduced-motion: reduce) {
+    .animate-float, .animate-scan, .animate-pulse-ring { animation: none; }
+  }
+}
