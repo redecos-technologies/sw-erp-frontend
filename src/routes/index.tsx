@@ -17,6 +17,8 @@ export const Route = createFileRoute("/")({
   component: RoleSelector,
 });
 
+const SCREENS: [string, string][] = [["device-setup", "First device setup"], ["webauthn", "WebAuthn"], ["device-enroll", "Additional device"], ["device-pending", "Device pending"], ["device-rejected", "Device rejected"], ["device-revoked", "Device revoked"], ["session-expired", "Session expired"], ["unauthorized", "Unauthorized"], ["forgot-password", "Forgot password (future)"], ["reset-password", "Reset password (future)"], ["recovery-codes", "Recovery codes (future)"], ["owner-recovery", "Owner recovery (future)"]];
+
 function RoleSelector() {
   const { setRole } = useErp();
   const navigate = useNavigate();
@@ -42,6 +44,14 @@ function RoleSelector() {
               <p className="mt-3 border-t pt-2 text-[11px] text-muted-foreground">Signed in as <span className="font-medium text-foreground">{r.user}</span></p>
             </button>
           ))}
+        </div>
+        <div className="mt-10 rounded-lg border bg-card p-4 shadow-card">
+          <p className="text-sm font-semibold">Authentication & security screen designs</p>
+          <div className="mt-3 flex flex-wrap gap-2 text-xs">
+            <Link to="/login" className="rounded border px-2 py-1 hover:border-primary hover:text-primary">Login</Link>
+            <Link to="/register" className="rounded border px-2 py-1 hover:border-primary hover:text-primary">Company & Owner registration</Link>
+            {SCREENS.map(([s, l]) => <Link key={s} to="/auth/$screen" params={{ screen: s }} className="rounded border px-2 py-1 hover:border-primary hover:text-primary">{l}</Link>)}
+          </div>
         </div>
       </main>
     </div>

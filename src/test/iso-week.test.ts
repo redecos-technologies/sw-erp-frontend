@@ -20,6 +20,7 @@ describe("ISO 8601 week numbering", () => {
     const i = isoWeekInfo(new Date(2025, 11, 29));
     expect(i.week).toBe(1);
     expect(i.year).toBe(2026);
+    expect(weekLabel(new Date(2025, 11, 29)).range).toBe("29 December 2025 – 4 January 2026");
   });
   it("counts 52 or 53 weeks per ISO year", () => {
     expect(weeksInIsoYear(2026)).toBe(53);

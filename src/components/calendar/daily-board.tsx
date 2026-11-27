@@ -48,7 +48,7 @@ export function DailyBoard({ date, today, role, activities, onOpen }: Props) {
         <KpiCard label={L[3]} value={count("delayed")} icon={AlertTriangle} tone="danger" hint={count("delayed") ? "needs attention" : "on track"} />
         <KpiCard label={L[4]} value={count("pending_approval")} icon={Hourglass} tone="warning" />
       </KpiGrid>
-      <div className="grid gap-4 2xl:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid grid-cols-1 gap-4 2xl:grid-cols-[minmax(0,1fr)_340px]">
         <Section title="Daily operations board" description="Click any activity for full context"
           actions={
             <Tabs value={filter} onValueChange={(v) => setFilter(v as Filter)}>

@@ -30,7 +30,9 @@ export function weekLabel(date: Date) {
   const { week, year, start, end } = isoWeekInfo(date);
   return {
     title: `Week ${week} · ${year}`,
-    range: `${format(start, "d MMMM")} – ${format(end, format(start, "yyyy") === format(end, "yyyy") ? "d MMMM" : "d MMMM yyyy")}`,
+    range: format(start, "yyyy") === format(end, "yyyy")
+      ? `${format(start, "d MMMM")} – ${format(end, "d MMMM")}`
+      : `${format(start, "d MMMM yyyy")} – ${format(end, "d MMMM yyyy")}`,
   };
 }
 
