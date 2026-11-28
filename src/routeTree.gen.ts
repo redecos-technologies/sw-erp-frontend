@@ -21,11 +21,20 @@ import { Route as ErpSecurityRouteImport } from './routes/_erp.security'
 import { Route as AuthScreenRouteImport } from './routes/auth.$screen'
 import { Route as ErpCompanyIndexRouteImport } from './routes/_erp.company.index'
 import { Route as ErpCompanyEditRouteImport } from './routes/_erp.company.edit'
+import { Route as ErpCustomersIndexRouteImport } from './routes/_erp.customers.index'
+import { Route as ErpCustomersCustomerIdRouteImport } from './routes/_erp.customers.$customerId'
+import { Route as ErpCustomersNewRouteImport } from './routes/_erp.customers.new'
 import { Route as ErpDevicesIndexRouteImport } from './routes/_erp.devices.index'
 import { Route as ErpDevicesDeviceIdRouteImport } from './routes/_erp.devices.$deviceId'
+import { Route as ErpMachinesIndexRouteImport } from './routes/_erp.machines.index'
+import { Route as ErpMachinesMachineIdRouteImport } from './routes/_erp.machines.$machineId'
+import { Route as ErpMachinesNewRouteImport } from './routes/_erp.machines.new'
 import { Route as ErpModulesModuleRouteImport } from './routes/_erp.modules.$module'
 import { Route as ErpSessionsIndexRouteImport } from './routes/_erp.sessions.index'
 import { Route as ErpSessionsSessionIdRouteImport } from './routes/_erp.sessions.$sessionId'
+import { Route as ErpToolsIndexRouteImport } from './routes/_erp.tools.index'
+import { Route as ErpToolsToolIdRouteImport } from './routes/_erp.tools.$toolId'
+import { Route as ErpToolsNewRouteImport } from './routes/_erp.tools.new'
 import { Route as ErpUsersIndexRouteImport } from './routes/_erp.users.index'
 import { Route as ErpUsersUserIdRouteImport } from './routes/_erp.users.$userId'
 import { Route as ErpUsersNewRouteImport } from './routes/_erp.users.new'
@@ -89,6 +98,21 @@ const ErpCompanyEditRoute = ErpCompanyEditRouteImport.update({
   path: '/company/edit',
   getParentRoute: () => ErpRoute,
 } as any)
+const ErpCustomersIndexRoute = ErpCustomersIndexRouteImport.update({
+  id: '/customers/',
+  path: '/customers/',
+  getParentRoute: () => ErpRoute,
+} as any)
+const ErpCustomersCustomerIdRoute = ErpCustomersCustomerIdRouteImport.update({
+  id: '/customers/$customerId',
+  path: '/customers/$customerId',
+  getParentRoute: () => ErpRoute,
+} as any)
+const ErpCustomersNewRoute = ErpCustomersNewRouteImport.update({
+  id: '/customers/new',
+  path: '/customers/new',
+  getParentRoute: () => ErpRoute,
+} as any)
 const ErpDevicesIndexRoute = ErpDevicesIndexRouteImport.update({
   id: '/devices/',
   path: '/devices/',
@@ -97,6 +121,21 @@ const ErpDevicesIndexRoute = ErpDevicesIndexRouteImport.update({
 const ErpDevicesDeviceIdRoute = ErpDevicesDeviceIdRouteImport.update({
   id: '/devices/$deviceId',
   path: '/devices/$deviceId',
+  getParentRoute: () => ErpRoute,
+} as any)
+const ErpMachinesIndexRoute = ErpMachinesIndexRouteImport.update({
+  id: '/machines/',
+  path: '/machines/',
+  getParentRoute: () => ErpRoute,
+} as any)
+const ErpMachinesMachineIdRoute = ErpMachinesMachineIdRouteImport.update({
+  id: '/machines/$machineId',
+  path: '/machines/$machineId',
+  getParentRoute: () => ErpRoute,
+} as any)
+const ErpMachinesNewRoute = ErpMachinesNewRouteImport.update({
+  id: '/machines/new',
+  path: '/machines/new',
   getParentRoute: () => ErpRoute,
 } as any)
 const ErpModulesModuleRoute = ErpModulesModuleRouteImport.update({
@@ -112,6 +151,21 @@ const ErpSessionsIndexRoute = ErpSessionsIndexRouteImport.update({
 const ErpSessionsSessionIdRoute = ErpSessionsSessionIdRouteImport.update({
   id: '/sessions/$sessionId',
   path: '/sessions/$sessionId',
+  getParentRoute: () => ErpRoute,
+} as any)
+const ErpToolsIndexRoute = ErpToolsIndexRouteImport.update({
+  id: '/tools/',
+  path: '/tools/',
+  getParentRoute: () => ErpRoute,
+} as any)
+const ErpToolsToolIdRoute = ErpToolsToolIdRouteImport.update({
+  id: '/tools/$toolId',
+  path: '/tools/$toolId',
+  getParentRoute: () => ErpRoute,
+} as any)
+const ErpToolsNewRoute = ErpToolsNewRouteImport.update({
+  id: '/tools/new',
+  path: '/tools/new',
   getParentRoute: () => ErpRoute,
 } as any)
 const ErpUsersIndexRoute = ErpUsersIndexRouteImport.update({
@@ -141,14 +195,23 @@ export interface FileRoutesByFullPath {
   '/security': typeof ErpSecurityRoute
   '/auth/$screen': typeof AuthScreenRoute
   '/company/edit': typeof ErpCompanyEditRoute
+  '/customers/$customerId': typeof ErpCustomersCustomerIdRoute
+  '/customers/new': typeof ErpCustomersNewRoute
   '/devices/$deviceId': typeof ErpDevicesDeviceIdRoute
+  '/machines/$machineId': typeof ErpMachinesMachineIdRoute
+  '/machines/new': typeof ErpMachinesNewRoute
   '/modules/$module': typeof ErpModulesModuleRoute
   '/sessions/$sessionId': typeof ErpSessionsSessionIdRoute
+  '/tools/$toolId': typeof ErpToolsToolIdRoute
+  '/tools/new': typeof ErpToolsNewRoute
   '/users/$userId': typeof ErpUsersUserIdRoute
   '/users/new': typeof ErpUsersNewRoute
   '/company/': typeof ErpCompanyIndexRoute
+  '/customers/': typeof ErpCustomersIndexRoute
   '/devices/': typeof ErpDevicesIndexRoute
+  '/machines/': typeof ErpMachinesIndexRoute
   '/sessions/': typeof ErpSessionsIndexRoute
+  '/tools/': typeof ErpToolsIndexRoute
   '/users/': typeof ErpUsersIndexRoute
 }
 export interface FileRoutesByTo {
@@ -162,14 +225,23 @@ export interface FileRoutesByTo {
   '/security': typeof ErpSecurityRoute
   '/auth/$screen': typeof AuthScreenRoute
   '/company/edit': typeof ErpCompanyEditRoute
+  '/customers/$customerId': typeof ErpCustomersCustomerIdRoute
+  '/customers/new': typeof ErpCustomersNewRoute
   '/devices/$deviceId': typeof ErpDevicesDeviceIdRoute
+  '/machines/$machineId': typeof ErpMachinesMachineIdRoute
+  '/machines/new': typeof ErpMachinesNewRoute
   '/modules/$module': typeof ErpModulesModuleRoute
   '/sessions/$sessionId': typeof ErpSessionsSessionIdRoute
+  '/tools/$toolId': typeof ErpToolsToolIdRoute
+  '/tools/new': typeof ErpToolsNewRoute
   '/users/$userId': typeof ErpUsersUserIdRoute
   '/users/new': typeof ErpUsersNewRoute
   '/company': typeof ErpCompanyIndexRoute
+  '/customers': typeof ErpCustomersIndexRoute
   '/devices': typeof ErpDevicesIndexRoute
+  '/machines': typeof ErpMachinesIndexRoute
   '/sessions': typeof ErpSessionsIndexRoute
+  '/tools': typeof ErpToolsIndexRoute
   '/users': typeof ErpUsersIndexRoute
 }
 export interface FileRoutesById {
@@ -185,14 +257,23 @@ export interface FileRoutesById {
   '/_erp/security': typeof ErpSecurityRoute
   '/auth/$screen': typeof AuthScreenRoute
   '/_erp/company/edit': typeof ErpCompanyEditRoute
+  '/_erp/customers/$customerId': typeof ErpCustomersCustomerIdRoute
+  '/_erp/customers/new': typeof ErpCustomersNewRoute
   '/_erp/devices/$deviceId': typeof ErpDevicesDeviceIdRoute
+  '/_erp/machines/$machineId': typeof ErpMachinesMachineIdRoute
+  '/_erp/machines/new': typeof ErpMachinesNewRoute
   '/_erp/modules/$module': typeof ErpModulesModuleRoute
   '/_erp/sessions/$sessionId': typeof ErpSessionsSessionIdRoute
+  '/_erp/tools/$toolId': typeof ErpToolsToolIdRoute
+  '/_erp/tools/new': typeof ErpToolsNewRoute
   '/_erp/users/$userId': typeof ErpUsersUserIdRoute
   '/_erp/users/new': typeof ErpUsersNewRoute
   '/_erp/company/': typeof ErpCompanyIndexRoute
+  '/_erp/customers/': typeof ErpCustomersIndexRoute
   '/_erp/devices/': typeof ErpDevicesIndexRoute
+  '/_erp/machines/': typeof ErpMachinesIndexRoute
   '/_erp/sessions/': typeof ErpSessionsIndexRoute
+  '/_erp/tools/': typeof ErpToolsIndexRoute
   '/_erp/users/': typeof ErpUsersIndexRoute
 }
 export interface FileRouteTypes {
@@ -208,14 +289,23 @@ export interface FileRouteTypes {
     | '/security'
     | '/auth/$screen'
     | '/company/edit'
+    | '/customers/$customerId'
+    | '/customers/new'
     | '/devices/$deviceId'
+    | '/machines/$machineId'
+    | '/machines/new'
     | '/modules/$module'
     | '/sessions/$sessionId'
+    | '/tools/$toolId'
+    | '/tools/new'
     | '/users/$userId'
     | '/users/new'
     | '/company/'
+    | '/customers/'
     | '/devices/'
+    | '/machines/'
     | '/sessions/'
+    | '/tools/'
     | '/users/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -229,14 +319,23 @@ export interface FileRouteTypes {
     | '/security'
     | '/auth/$screen'
     | '/company/edit'
+    | '/customers/$customerId'
+    | '/customers/new'
     | '/devices/$deviceId'
+    | '/machines/$machineId'
+    | '/machines/new'
     | '/modules/$module'
     | '/sessions/$sessionId'
+    | '/tools/$toolId'
+    | '/tools/new'
     | '/users/$userId'
     | '/users/new'
     | '/company'
+    | '/customers'
     | '/devices'
+    | '/machines'
     | '/sessions'
+    | '/tools'
     | '/users'
   id:
     | '__root__'
@@ -251,14 +350,23 @@ export interface FileRouteTypes {
     | '/_erp/security'
     | '/auth/$screen'
     | '/_erp/company/edit'
+    | '/_erp/customers/$customerId'
+    | '/_erp/customers/new'
     | '/_erp/devices/$deviceId'
+    | '/_erp/machines/$machineId'
+    | '/_erp/machines/new'
     | '/_erp/modules/$module'
     | '/_erp/sessions/$sessionId'
+    | '/_erp/tools/$toolId'
+    | '/_erp/tools/new'
     | '/_erp/users/$userId'
     | '/_erp/users/new'
     | '/_erp/company/'
+    | '/_erp/customers/'
     | '/_erp/devices/'
+    | '/_erp/machines/'
     | '/_erp/sessions/'
+    | '/_erp/tools/'
     | '/_erp/users/'
   fileRoutesById: FileRoutesById
 }
@@ -357,6 +465,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ErpCompanyEditRouteImport
       parentRoute: typeof ErpRoute
     }
+    '/_erp/customers/': {
+      id: '/_erp/customers/'
+      path: '/customers'
+      fullPath: '/customers/'
+      preLoaderRoute: typeof ErpCustomersIndexRouteImport
+      parentRoute: typeof ErpRoute
+    }
+    '/_erp/customers/$customerId': {
+      id: '/_erp/customers/$customerId'
+      path: '/customers/$customerId'
+      fullPath: '/customers/$customerId'
+      preLoaderRoute: typeof ErpCustomersCustomerIdRouteImport
+      parentRoute: typeof ErpRoute
+    }
+    '/_erp/customers/new': {
+      id: '/_erp/customers/new'
+      path: '/customers/new'
+      fullPath: '/customers/new'
+      preLoaderRoute: typeof ErpCustomersNewRouteImport
+      parentRoute: typeof ErpRoute
+    }
     '/_erp/devices/': {
       id: '/_erp/devices/'
       path: '/devices'
@@ -369,6 +498,27 @@ declare module '@tanstack/react-router' {
       path: '/devices/$deviceId'
       fullPath: '/devices/$deviceId'
       preLoaderRoute: typeof ErpDevicesDeviceIdRouteImport
+      parentRoute: typeof ErpRoute
+    }
+    '/_erp/machines/': {
+      id: '/_erp/machines/'
+      path: '/machines'
+      fullPath: '/machines/'
+      preLoaderRoute: typeof ErpMachinesIndexRouteImport
+      parentRoute: typeof ErpRoute
+    }
+    '/_erp/machines/$machineId': {
+      id: '/_erp/machines/$machineId'
+      path: '/machines/$machineId'
+      fullPath: '/machines/$machineId'
+      preLoaderRoute: typeof ErpMachinesMachineIdRouteImport
+      parentRoute: typeof ErpRoute
+    }
+    '/_erp/machines/new': {
+      id: '/_erp/machines/new'
+      path: '/machines/new'
+      fullPath: '/machines/new'
+      preLoaderRoute: typeof ErpMachinesNewRouteImport
       parentRoute: typeof ErpRoute
     }
     '/_erp/modules/$module': {
@@ -390,6 +540,27 @@ declare module '@tanstack/react-router' {
       path: '/sessions/$sessionId'
       fullPath: '/sessions/$sessionId'
       preLoaderRoute: typeof ErpSessionsSessionIdRouteImport
+      parentRoute: typeof ErpRoute
+    }
+    '/_erp/tools/': {
+      id: '/_erp/tools/'
+      path: '/tools'
+      fullPath: '/tools/'
+      preLoaderRoute: typeof ErpToolsIndexRouteImport
+      parentRoute: typeof ErpRoute
+    }
+    '/_erp/tools/$toolId': {
+      id: '/_erp/tools/$toolId'
+      path: '/tools/$toolId'
+      fullPath: '/tools/$toolId'
+      preLoaderRoute: typeof ErpToolsToolIdRouteImport
+      parentRoute: typeof ErpRoute
+    }
+    '/_erp/tools/new': {
+      id: '/_erp/tools/new'
+      path: '/tools/new'
+      fullPath: '/tools/new'
+      preLoaderRoute: typeof ErpToolsNewRouteImport
       parentRoute: typeof ErpRoute
     }
     '/_erp/users/': {
@@ -422,14 +593,23 @@ interface ErpRouteChildren {
   ErpProfileRoute: typeof ErpProfileRoute
   ErpSecurityRoute: typeof ErpSecurityRoute
   ErpCompanyEditRoute: typeof ErpCompanyEditRoute
+  ErpCustomersCustomerIdRoute: typeof ErpCustomersCustomerIdRoute
+  ErpCustomersNewRoute: typeof ErpCustomersNewRoute
   ErpDevicesDeviceIdRoute: typeof ErpDevicesDeviceIdRoute
+  ErpMachinesMachineIdRoute: typeof ErpMachinesMachineIdRoute
+  ErpMachinesNewRoute: typeof ErpMachinesNewRoute
   ErpModulesModuleRoute: typeof ErpModulesModuleRoute
   ErpSessionsSessionIdRoute: typeof ErpSessionsSessionIdRoute
+  ErpToolsToolIdRoute: typeof ErpToolsToolIdRoute
+  ErpToolsNewRoute: typeof ErpToolsNewRoute
   ErpUsersUserIdRoute: typeof ErpUsersUserIdRoute
   ErpUsersNewRoute: typeof ErpUsersNewRoute
   ErpCompanyIndexRoute: typeof ErpCompanyIndexRoute
+  ErpCustomersIndexRoute: typeof ErpCustomersIndexRoute
   ErpDevicesIndexRoute: typeof ErpDevicesIndexRoute
+  ErpMachinesIndexRoute: typeof ErpMachinesIndexRoute
   ErpSessionsIndexRoute: typeof ErpSessionsIndexRoute
+  ErpToolsIndexRoute: typeof ErpToolsIndexRoute
   ErpUsersIndexRoute: typeof ErpUsersIndexRoute
 }
 
@@ -439,14 +619,23 @@ const ErpRouteChildren: ErpRouteChildren = {
   ErpProfileRoute: ErpProfileRoute,
   ErpSecurityRoute: ErpSecurityRoute,
   ErpCompanyEditRoute: ErpCompanyEditRoute,
+  ErpCustomersCustomerIdRoute: ErpCustomersCustomerIdRoute,
+  ErpCustomersNewRoute: ErpCustomersNewRoute,
   ErpDevicesDeviceIdRoute: ErpDevicesDeviceIdRoute,
+  ErpMachinesMachineIdRoute: ErpMachinesMachineIdRoute,
+  ErpMachinesNewRoute: ErpMachinesNewRoute,
   ErpModulesModuleRoute: ErpModulesModuleRoute,
   ErpSessionsSessionIdRoute: ErpSessionsSessionIdRoute,
+  ErpToolsToolIdRoute: ErpToolsToolIdRoute,
+  ErpToolsNewRoute: ErpToolsNewRoute,
   ErpUsersUserIdRoute: ErpUsersUserIdRoute,
   ErpUsersNewRoute: ErpUsersNewRoute,
   ErpCompanyIndexRoute: ErpCompanyIndexRoute,
+  ErpCustomersIndexRoute: ErpCustomersIndexRoute,
   ErpDevicesIndexRoute: ErpDevicesIndexRoute,
+  ErpMachinesIndexRoute: ErpMachinesIndexRoute,
   ErpSessionsIndexRoute: ErpSessionsIndexRoute,
+  ErpToolsIndexRoute: ErpToolsIndexRoute,
   ErpUsersIndexRoute: ErpUsersIndexRoute,
 }
 

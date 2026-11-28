@@ -79,6 +79,7 @@ export function DeviceSetup() {
       if (verifyRes.status === "APPROVED") {
         await completeAuthSession({
           accessToken: verifyRes.accessToken,
+          expiresIn: verifyRes.expiresIn,
           user: verifyRes.user,
           sessionId: verifyRes.sessionId,
           deviceId: verifyRes.device.id,
@@ -171,6 +172,7 @@ export function WebAuthn() {
       const res = await devicesApi.verifyAuthentication({ response: assertion }, flow.authChallengeToken);
       await completeAuthSession({
         accessToken: res.accessToken,
+        expiresIn: res.expiresIn,
         user: res.user,
         sessionId: res.sessionId,
         deviceId: res.deviceId,
@@ -281,6 +283,7 @@ export function DeviceEnroll() {
       if (verifyRes.status === "APPROVED") {
         await completeAuthSession({
           accessToken: verifyRes.accessToken,
+          expiresIn: verifyRes.expiresIn,
           user: verifyRes.user,
           sessionId: verifyRes.sessionId,
           deviceId: verifyRes.device.id,

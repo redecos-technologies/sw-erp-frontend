@@ -9,7 +9,7 @@ import type { Role } from "@/types/erp";
 const A: Role[] = ["owner", "admin", "planner", "shopfloor", "qc", "dispatch"];
 
 export type NavTarget =
-  | { kind: "path"; to: "/dashboard" | "/calendar" | "/company" | "/users" | "/devices" | "/security" | "/sessions" }
+  | { kind: "path"; to: "/dashboard" | "/calendar" | "/customers" | "/machines" | "/tools" | "/company" | "/users" | "/devices" | "/security" | "/sessions" }
   | { kind: "module"; module: string };
 
 export interface NavItem { title: string; icon: LucideIcon; target: NavTarget; roles: Role[]; badge?: number; badgeTone?: "info" | "warning" }
@@ -34,11 +34,11 @@ export const NAV: NavGroup[] = [
     { title: "Quality Control", icon: ShieldCheck, target: m("quality"), roles: ["owner", "admin", "planner", "qc"], badge: 5 },
   ] },
   { label: "Master Data", items: [
-    { title: "Customers", icon: Users, target: m("customers"), roles: ["owner", "admin", "dispatch"] },
+    { title: "Customers", icon: Users, target: p("/customers"), roles: ["owner", "admin", "planner", "dispatch"] },
     { title: "Suppliers", icon: Truck, target: m("suppliers"), roles: ["owner", "admin"] },
     { title: "Employees", icon: UserSquare, target: m("employees"), roles: ["owner", "admin", "planner"] },
-    { title: "Machines", icon: Cpu, target: m("machines"), roles: ["owner", "admin", "planner", "shopfloor"] },
-    { title: "Tools", icon: Wrench, target: m("tools"), roles: ["admin", "planner", "shopfloor"] },
+    { title: "Machines", icon: Cpu, target: p("/machines"), roles: ["owner", "admin", "planner"] },
+    { title: "Tools", icon: Wrench, target: p("/tools"), roles: ["owner", "admin", "planner"] },
   ] },
   { label: "Commercial", items: [
     { title: "Invoices", icon: Receipt, target: m("invoices"), roles: ["owner", "admin", "dispatch"] },

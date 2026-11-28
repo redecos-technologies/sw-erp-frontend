@@ -14,4 +14,32 @@ describe("App routing", () => {
 
     expect(matches.at(-1)?.routeId).not.toBe(rootRouteId);
   });
-});
+
+  it("matches customer list, create, and detail routes", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+
+    expect(router.matchRoutes("/customers").at(-1)?.routeId).toBe("/_erp/customers/");
+    expect(router.matchRoutes("/customers/new").at(-1)?.routeId).toBe("/_erp/customers/new");
+    expect(router.matchRoutes("/customers/cust-1").at(-1)?.routeId).toBe(
+      "/_erp/customers/$customerId",
+    );
+  });
+
+  it("matches machine list, create, and detail routes", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+
+    expect(router.matchRoutes("/machines").at(-1)?.routeId).toBe("/_erp/machines/");
+    expect(router.matchRoutes("/machines/new").at(-1)?.routeId).toBe("/_erp/machines/new");
+    expect(router.matchRoutes("/machines/mch-1").at(-1)?.routeId).toBe(
+      "/_erp/machines/$machineId",
+    );
+  });
+
+    it("matches single-table physical tool routes", () => {
+      const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+
+      expect(router.matchRoutes("/tools").at(-1)?.routeId).toBe("/_erp/tools/");
+      expect(router.matchRoutes("/tools/new").at(-1)?.routeId).toBe("/_erp/tools/new");
+      expect(router.matchRoutes("/tools/tool-1").at(-1)?.routeId).toBe("/_erp/tools/$toolId");
+    });
+  });

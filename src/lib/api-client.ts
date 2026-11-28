@@ -1,4 +1,5 @@
 import type {
+  AdjustToolLifeRequest,
   ApiErrorEnvelope,
   ApiSuccessEnvelope,
   ApiValidationDetail,
@@ -9,15 +10,38 @@ import type {
   ChangePasswordRequest,
   ChangePasswordResponse,
   CompanyDto,
+  ConsumeToolLifeRequest,
+  CreateCustomerRequest,
+  CreateMachineRequest,
+  CreateMaintenanceRequest,
+  CreateToolRequest,
+  CreateToolResharpeningRequest,
   CreateUserRequest,
+  CustomerDetailDto,
+  CustomerListItemDto,
+  CustomerListPagination,
+  CustomerListResponse,
   DeviceSummaryDto,
   EnrollmentSessionRequest,
   EnrollmentSessionResponse,
+  ListCustomersQuery,
   ListDevicesQuery,
+  ListMachinesQuery,
+  ListMaintenanceQuery,
+  ListStatusHistoryQuery,
+  ListToolHistoryQuery,
+  ListToolsQuery,
   LoginRequest,
   LoginResponse,
   LogoutAllResponse,
   LogoutResponse,
+  MachineDetailDto,
+  MachineListItemDto,
+  MachineListResponse,
+  MachineMaintenanceDto,
+  MachineMaintenanceListResponse,
+  MachineStatusHistoryDto,
+  MachineStatusHistoryListResponse,
   RefreshResponse,
   RegisterCompanyRequest,
   RegisterCompanyResponse,
@@ -25,11 +49,24 @@ import type {
   RegistrationOptionsResponse,
   RegistrationVerifyRequest,
   RegistrationVerifyResponse,
+  RestoreMachineRequest,
   RevokeSessionResponse,
   SessionDto,
+  ToolDetailDto,
+  ToolHistoryDto,
+  ToolHistoryListResponse,
+  ToolListItemDto,
+  ToolListResponse,
   TransferOwnershipRequest,
   TransferOwnershipResponse,
   UpdateCompanyRequest,
+  UpdateCustomerRequest,
+  UpdateMachineRequest,
+  UpdateMachineStatusRequest,
+  UpdateMaintenanceRequest,
+  UpdateToolConditionRequest,
+  UpdateToolRequest,
+  UpdateToolStatusRequest,
   UpdateUserRoleRequest,
   UserPublicRecord,
 } from "@/types/api";
@@ -63,16 +100,96 @@ export class ApiError extends Error {
   }
 }
 
+const REFRESH_LEAD_TIME_MS = 60_000;
+const REFRESH_RETRY_DELAY_MS = 15_000;
+
 let accessToken: string | null = null;
+let accessTokenExpiresAtMs: number | null = null;
 let refreshPromise: Promise<RefreshResponse> | null = null;
+let proactiveRefreshTimer: ReturnType<typeof setTimeout> | null = null;
 let sessionInvalidatedHandler: ((reason: "expired" | "device_revoked") => void) | null = null;
+
+function clearProactiveRefreshTimer() {
+  if (proactiveRefreshTimer !== null) {
+    clearTimeout(proactiveRefreshTimer);
+    proactiveRefreshTimer = null;
+  }
+}
+
+function getRefreshReason(err: ApiError): "expired" | "device_revoked" {
+  const msg = err.message.toLowerCase();
+  return msg.includes("revoked") && msg.includes("device") ? "device_revoked" : "expired";
+}
+
+function invalidateSessionOnAuthError(err: unknown) {
+  if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+    const reason = getRefreshReason(err);
+    setAccessToken(null);
+    sessionInvalidatedHandler?.(reason);
+  }
+}
+
+function scheduleProactiveRefresh(expiresInSeconds?: number) {
+  clearProactiveRefreshTimer();
+  if (typeof window === "undefined") return;
+  if (typeof expiresInSeconds !== "number" || !Number.isFinite(expiresInSeconds) || expiresInSeconds <= 0) {
+    return;
+  }
+
+  const ttlMs = expiresInSeconds * 1000;
+  const leadMs = Math.min(REFRESH_LEAD_TIME_MS, Math.floor(ttlMs / 2));
+  const delayMs = Math.max(1_000, ttlMs - leadMs);
+
+  proactiveRefreshTimer = setTimeout(() => {
+    proactiveRefreshTimer = null;
+    if (!accessToken) return;
+    void refreshWithLock().catch((err) => {
+      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+        invalidateSessionOnAuthError(err);
+        return;
+      }
+      // Transient network or 5xx failure: retry shortly while token/cookie may still recover
+      if (accessToken) {
+        proactiveRefreshTimer = setTimeout(() => {
+          proactiveRefreshTimer = null;
+          if (!accessToken) return;
+          void refreshWithLock().catch((retryErr) => {
+            invalidateSessionOnAuthError(retryErr);
+          });
+        }, REFRESH_RETRY_DELAY_MS);
+      }
+    });
+  }, delayMs);
+}
 
 export function getAccessToken(): string | null {
   return accessToken;
 }
 
-export function setAccessToken(token: string | null) {
+export function getAccessTokenExpiresAt(): number | null {
+  return accessTokenExpiresAtMs;
+}
+
+export function isAccessTokenExpiringSoon(leadMs = REFRESH_LEAD_TIME_MS): boolean {
+  if (!accessToken || accessTokenExpiresAtMs === null) return false;
+  return Date.now() >= accessTokenExpiresAtMs - leadMs;
+}
+
+export function setAccessToken(token: string | null, expiresInSeconds?: number) {
   accessToken = token;
+  if (!token) {
+    accessTokenExpiresAtMs = null;
+    clearProactiveRefreshTimer();
+    return;
+  }
+
+  if (typeof expiresInSeconds === "number" && Number.isFinite(expiresInSeconds) && expiresInSeconds > 0) {
+    accessTokenExpiresAtMs = Date.now() + expiresInSeconds * 1000;
+    scheduleProactiveRefresh(expiresInSeconds);
+  } else {
+    accessTokenExpiresAtMs = null;
+    clearProactiveRefreshTimer();
+  }
 }
 
 export function setSessionInvalidatedHandler(
@@ -146,12 +263,23 @@ async function requestEnvelope<T>(path: string, options: RequestOptions = {}): P
     headers["Content-Type"] = "application/json";
   }
 
+  let sentToken: string | null = null;
   if (auth === "erp") {
+    if (!bearerToken && accessToken && isAccessTokenExpiringSoon(5_000)) {
+      try {
+        await refreshWithLock();
+      } catch (refreshErr) {
+        invalidateSessionOnAuthError(refreshErr);
+        throw refreshErr;
+      }
+    }
     const token = bearerToken ?? accessToken;
     if (token) {
+      sentToken = token;
       headers["Authorization"] = `Bearer ${token}`;
     }
   } else if (auth === "bearer" && bearerToken) {
+    sentToken = bearerToken;
     headers["Authorization"] = `Bearer ${bearerToken}`;
   }
 
@@ -167,28 +295,34 @@ async function requestEnvelope<T>(path: string, options: RequestOptions = {}): P
   });
 
   if (res.status === 401 && retryOn401) {
-    try {
-      const refreshed = await refreshWithLock();
-      const retryHeaders = { ...headers, Authorization: `Bearer ${refreshed.accessToken}` };
-      const retryRes = await fetch(`${API_BASE_URL}${path}`, {
-        method,
-        headers: retryHeaders,
-        credentials: "include",
-        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-      });
-      if (!retryRes.ok) {
-        throw await parseErrorResponse(retryRes);
+    let nextToken: string;
+    if (!bearerToken && accessToken && accessToken !== sentToken) {
+      nextToken = accessToken;
+    } else {
+      try {
+        const refreshed = await refreshWithLock();
+        nextToken = refreshed.accessToken;
+      } catch (refreshErr) {
+        invalidateSessionOnAuthError(refreshErr);
+        throw refreshErr;
       }
-      return (await retryRes.json()) as ApiSuccessEnvelope<T>;
-    } catch (refreshErr) {
-      if (refreshErr instanceof ApiError && (refreshErr.status === 401 || refreshErr.status === 403)) {
-        const msg = refreshErr.message.toLowerCase();
-        const reason = msg.includes("revoked") && msg.includes("device") ? "device_revoked" : "expired";
-        setAccessToken(null);
-        sessionInvalidatedHandler?.(reason);
-      }
-      throw refreshErr;
     }
+
+    const retryHeaders = { ...headers, Authorization: `Bearer ${nextToken}` };
+    const retryRes = await fetch(`${API_BASE_URL}${path}`, {
+      method,
+      headers: retryHeaders,
+      credentials: "include",
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+    if (!retryRes.ok) {
+      const retryErr = await parseErrorResponse(retryRes);
+      if (retryErr.status === 401) {
+        invalidateSessionOnAuthError(retryErr);
+      }
+      throw retryErr;
+    }
+    return (await retryRes.json()) as ApiSuccessEnvelope<T>;
   }
 
   if (!res.ok) {
@@ -203,21 +337,30 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   return envelope.data;
 }
 
-export async function refreshWithLock(): Promise<RefreshResponse> {
-  if (!refreshPromise) {
-    refreshPromise = request<RefreshResponse>("/auth/refresh", {
+async function executeRefreshRequest(): Promise<RefreshResponse> {
+  const run = () =>
+    request<RefreshResponse>("/auth/refresh", {
       method: "POST",
       auth: "none",
       includeCsrf: true,
       retryOn401: false,
-    })
-      .then((data) => {
-        setAccessToken(data.accessToken);
-        return data;
-      })
-      .finally(() => {
-        refreshPromise = null;
-      });
+    }).then((data) => {
+      setAccessToken(data.accessToken, data.expiresIn);
+      return data;
+    });
+
+  if (typeof navigator !== "undefined" && typeof navigator.locks?.request === "function") {
+    return await navigator.locks.request("swerp_token_refresh", () => run());
+  }
+
+  return await run();
+}
+
+export async function refreshWithLock(): Promise<RefreshResponse> {
+  if (!refreshPromise) {
+    refreshPromise = executeRefreshRequest().finally(() => {
+      refreshPromise = null;
+    });
   }
   return refreshPromise;
 }
@@ -442,5 +585,341 @@ export const usersApi = {
       body,
       auth: "erp",
     }),
+};
+
+interface PaginatedApiEnvelope<T> extends ApiSuccessEnvelope<T[]> {
+  pagination: CustomerListPagination;
+}
+
+export const customersApi = {
+  list: async (query?: ListCustomersQuery): Promise<CustomerListResponse> => {
+    const params = new URLSearchParams();
+    if (query?.page !== undefined) params.set("page", String(query.page));
+    if (query?.limit !== undefined) params.set("limit", String(query.limit));
+    if (query?.search) params.set("search", query.search);
+    if (query?.status) params.set("status", query.status);
+    if (query?.customerType) params.set("customerType", query.customerType);
+    if (query?.city) params.set("city", query.city);
+    if (query?.state) params.set("state", query.state);
+    if (query?.gstin) params.set("gstin", query.gstin);
+    if (query?.sortBy) params.set("sortBy", query.sortBy);
+    if (query?.sortOrder) params.set("sortOrder", query.sortOrder);
+    const qs = params.toString();
+    const envelope = (await requestEnvelope<CustomerListItemDto[]>(
+      `/customers${qs ? `?${qs}` : ""}`,
+      {
+        method: "GET",
+        auth: "erp",
+      },
+    )) as PaginatedApiEnvelope<CustomerListItemDto>;
+    return {
+      items: envelope.data,
+      pagination: envelope.pagination,
+    };
+  },
+
+  getById: (id: string) =>
+    request<CustomerDetailDto>(`/customers/${encodeURIComponent(id)}`, {
+      method: "GET",
+      auth: "erp",
+    }),
+
+  create: (body: CreateCustomerRequest) =>
+    request<CustomerDetailDto>("/customers", {
+      method: "POST",
+      body,
+      auth: "erp",
+    }),
+
+  update: (id: string, body: UpdateCustomerRequest) =>
+    request<CustomerDetailDto>(`/customers/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body,
+      auth: "erp",
+    }),
+
+  archive: async (id: string): Promise<void> => {
+    await requestEnvelope<undefined>(`/customers/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      auth: "erp",
+    });
+  },
+};
+
+export const machinesApi = {
+  list: async (query?: ListMachinesQuery): Promise<MachineListResponse> => {
+    const params = new URLSearchParams();
+    if (query?.page !== undefined) params.set("page", String(query.page));
+    if (query?.limit !== undefined) params.set("limit", String(query.limit));
+    if (query?.search) params.set("search", query.search);
+    if (query?.machineType) params.set("machineType", query.machineType);
+    if (query?.machineCategory) params.set("machineCategory", query.machineCategory);
+    if (query?.manufacturer) params.set("manufacturer", query.manufacturer);
+    if (query?.locationName) params.set("locationName", query.locationName);
+    if (query?.status) params.set("status", query.status);
+    if (query?.includeArchived !== undefined) {
+      params.set("includeArchived", String(query.includeArchived));
+    }
+    if (query?.sortBy) params.set("sortBy", query.sortBy);
+    if (query?.sortOrder) params.set("sortOrder", query.sortOrder);
+    const qs = params.toString();
+    const envelope = (await requestEnvelope<MachineListItemDto[]>(
+      `/machines${qs ? `?${qs}` : ""}`,
+      {
+        method: "GET",
+        auth: "erp",
+      },
+    )) as PaginatedApiEnvelope<MachineListItemDto>;
+    return {
+      items: envelope.data,
+      pagination: envelope.pagination,
+    };
+  },
+
+  getById: (id: string) =>
+    request<MachineDetailDto>(`/machines/${encodeURIComponent(id)}`, {
+      method: "GET",
+      auth: "erp",
+    }),
+
+  create: (body: CreateMachineRequest) =>
+    request<MachineDetailDto>("/machines", {
+      method: "POST",
+      body,
+      auth: "erp",
+    }),
+
+  update: (id: string, body: UpdateMachineRequest) =>
+    request<MachineDetailDto>(`/machines/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body,
+      auth: "erp",
+    }),
+
+  archive: async (id: string): Promise<void> => {
+    await requestEnvelope<undefined>(`/machines/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      auth: "erp",
+    });
+  },
+
+  restore: (id: string, body?: RestoreMachineRequest) =>
+    request<MachineDetailDto>(`/machines/${encodeURIComponent(id)}/restore`, {
+      method: "PATCH",
+      body: body ?? {},
+      auth: "erp",
+    }),
+
+  updateStatus: (id: string, body: UpdateMachineStatusRequest) =>
+    request<MachineDetailDto>(`/machines/${encodeURIComponent(id)}/status`, {
+      method: "PATCH",
+      body,
+      auth: "erp",
+    }),
+
+  listStatusHistory: async (
+    id: string,
+    query?: ListStatusHistoryQuery,
+  ): Promise<MachineStatusHistoryListResponse> => {
+    const params = new URLSearchParams();
+    if (query?.page !== undefined) params.set("page", String(query.page));
+    if (query?.limit !== undefined) params.set("limit", String(query.limit));
+    if (query?.sortOrder) params.set("sortOrder", query.sortOrder);
+    const qs = params.toString();
+    const envelope = (await requestEnvelope<MachineStatusHistoryDto[]>(
+      `/machines/${encodeURIComponent(id)}/status-history${qs ? `?${qs}` : ""}`,
+      {
+        method: "GET",
+        auth: "erp",
+      },
+    )) as PaginatedApiEnvelope<MachineStatusHistoryDto>;
+    return {
+      items: envelope.data,
+      pagination: envelope.pagination,
+    };
+  },
+
+  listMaintenance: async (
+    id: string,
+    query?: ListMaintenanceQuery,
+  ): Promise<MachineMaintenanceListResponse> => {
+    const params = new URLSearchParams();
+    if (query?.page !== undefined) params.set("page", String(query.page));
+    if (query?.limit !== undefined) params.set("limit", String(query.limit));
+    if (query?.maintenanceType) params.set("maintenanceType", query.maintenanceType);
+    if (query?.status) params.set("status", query.status);
+    if (query?.fromDate) params.set("fromDate", query.fromDate);
+    if (query?.toDate) params.set("toDate", query.toDate);
+    if (query?.sortOrder) params.set("sortOrder", query.sortOrder);
+    const qs = params.toString();
+    const envelope = (await requestEnvelope<MachineMaintenanceDto[]>(
+      `/machines/${encodeURIComponent(id)}/maintenance${qs ? `?${qs}` : ""}`,
+      {
+        method: "GET",
+        auth: "erp",
+      },
+    )) as PaginatedApiEnvelope<MachineMaintenanceDto>;
+    return {
+      items: envelope.data,
+      pagination: envelope.pagination,
+    };
+  },
+
+  getMaintenanceById: (id: string, maintenanceId: string) =>
+    request<MachineMaintenanceDto>(
+      `/machines/${encodeURIComponent(id)}/maintenance/${encodeURIComponent(maintenanceId)}`,
+      {
+        method: "GET",
+        auth: "erp",
+      },
+    ),
+
+  createMaintenance: (id: string, body: CreateMaintenanceRequest) =>
+    request<MachineMaintenanceDto>(`/machines/${encodeURIComponent(id)}/maintenance`, {
+      method: "POST",
+      body,
+      auth: "erp",
+    }),
+
+  updateMaintenance: (id: string, maintenanceId: string, body: UpdateMaintenanceRequest) =>
+    request<MachineMaintenanceDto>(
+      `/machines/${encodeURIComponent(id)}/maintenance/${encodeURIComponent(maintenanceId)}`,
+      {
+        method: "PATCH",
+        body,
+        auth: "erp",
+      },
+    ),
+};
+
+function buildToolHistoryQueryString(query?: ListToolHistoryQuery): string {
+  const params = new URLSearchParams();
+  if (query?.page !== undefined) params.set("page", String(query.page));
+  if (query?.limit !== undefined) params.set("limit", String(query.limit));
+  if (query?.eventType) params.set("eventType", query.eventType);
+  if (query?.fromDate) params.set("fromDate", query.fromDate);
+  if (query?.toDate) params.set("toDate", query.toDate);
+  if (query?.sortOrder) params.set("sortOrder", query.sortOrder);
+  const qs = params.toString();
+  return qs ? `?${qs}` : "";
+}
+
+export const toolsApi = {
+  list: async (query?: ListToolsQuery): Promise<ToolListResponse> => {
+    const params = new URLSearchParams();
+    if (query?.page !== undefined) params.set("page", String(query.page));
+    if (query?.limit !== undefined) params.set("limit", String(query.limit));
+    if (query?.search) params.set("search", query.search);
+    if (query?.subType) params.set("subType", query.subType);
+    if (query?.substrate) params.set("substrate", query.substrate);
+    if (query?.coating) params.set("coating", query.coating);
+    if (query?.coolant) params.set("coolant", query.coolant);
+    if (query?.isoGroup) params.set("isoGroup", query.isoGroup);
+    if (query?.toolCondition) params.set("toolCondition", query.toolCondition);
+    if (query?.status) params.set("status", query.status);
+    if (query?.lifeStatus) params.set("lifeStatus", query.lifeStatus);
+    if (query?.lowLifeHoursThreshold !== undefined) {
+      params.set("lowLifeHoursThreshold", String(query.lowLifeHoursThreshold));
+    }
+    if (query?.includeArchived !== undefined) {
+      params.set("includeArchived", String(query.includeArchived));
+    }
+    if (query?.sortBy) params.set("sortBy", query.sortBy);
+    if (query?.sortOrder) params.set("sortOrder", query.sortOrder);
+    const qs = params.toString();
+    const envelope = (await requestEnvelope<ToolListItemDto[]>(
+      `/tools${qs ? `?${qs}` : ""}`,
+      { method: "GET", auth: "erp" },
+    )) as PaginatedApiEnvelope<ToolListItemDto>;
+    return { items: envelope.data, pagination: envelope.pagination };
+  },
+
+  getById: (id: string) =>
+    request<ToolDetailDto>(`/tools/${encodeURIComponent(id)}`, { method: "GET", auth: "erp" }),
+
+  create: (body: CreateToolRequest) =>
+    request<ToolDetailDto>("/tools", { method: "POST", body, auth: "erp" }),
+
+  update: (id: string, body: UpdateToolRequest) =>
+    request<ToolDetailDto>(`/tools/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body,
+      auth: "erp",
+    }),
+
+  retire: async (id: string): Promise<void> => {
+    await requestEnvelope<undefined>(`/tools/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      auth: "erp",
+    });
+  },
+
+  updateCondition: (id: string, body: UpdateToolConditionRequest) =>
+    request<ToolDetailDto>(`/tools/${encodeURIComponent(id)}/condition`, {
+      method: "PATCH",
+      body,
+      auth: "erp",
+    }),
+
+  updateStatus: (id: string, body: UpdateToolStatusRequest) =>
+    request<ToolDetailDto>(`/tools/${encodeURIComponent(id)}/status`, {
+      method: "PATCH",
+      body,
+      auth: "erp",
+    }),
+
+  consumeLife: (id: string, body: ConsumeToolLifeRequest) =>
+    request<{ tool: ToolDetailDto; historyEntry: ToolHistoryDto }>(
+      `/tools/${encodeURIComponent(id)}/life/consume`,
+      { method: "POST", body, auth: "erp" },
+    ),
+
+  adjustLife: (id: string, body: AdjustToolLifeRequest) =>
+    request<{ tool: ToolDetailDto; historyEntry: ToolHistoryDto }>(
+      `/tools/${encodeURIComponent(id)}/life/adjustments`,
+      { method: "POST", body, auth: "erp" },
+    ),
+
+  listLifeHistory: async (
+    id: string,
+    query?: ListToolHistoryQuery,
+  ): Promise<ToolHistoryListResponse> => {
+    const qs = buildToolHistoryQueryString(query);
+    const envelope = (await requestEnvelope<ToolHistoryDto[]>(
+      `/tools/${encodeURIComponent(id)}/life/history${qs}`,
+      { method: "GET", auth: "erp" },
+    )) as PaginatedApiEnvelope<ToolHistoryDto>;
+    return { items: envelope.data, pagination: envelope.pagination };
+  },
+
+  createResharpening: (id: string, body: CreateToolResharpeningRequest) =>
+    request<{ tool: ToolDetailDto; historyEntry: ToolHistoryDto }>(
+      `/tools/${encodeURIComponent(id)}/resharpening`,
+      { method: "POST", body, auth: "erp" },
+    ),
+
+  listResharpeningHistory: async (
+    id: string,
+    query?: ListToolHistoryQuery,
+  ): Promise<ToolHistoryListResponse> => {
+    const qs = buildToolHistoryQueryString(query);
+    const envelope = (await requestEnvelope<ToolHistoryDto[]>(
+      `/tools/${encodeURIComponent(id)}/resharpening-history${qs}`,
+      { method: "GET", auth: "erp" },
+    )) as PaginatedApiEnvelope<ToolHistoryDto>;
+    return { items: envelope.data, pagination: envelope.pagination };
+  },
+
+  listHistory: async (
+    id: string,
+    query?: ListToolHistoryQuery,
+  ): Promise<ToolHistoryListResponse> => {
+    const qs = buildToolHistoryQueryString(query);
+    const envelope = (await requestEnvelope<ToolHistoryDto[]>(
+      `/tools/${encodeURIComponent(id)}/history${qs}`,
+      { method: "GET", auth: "erp" },
+    )) as PaginatedApiEnvelope<ToolHistoryDto>;
+    return { items: envelope.data, pagination: envelope.pagination };
+  },
 };
 
