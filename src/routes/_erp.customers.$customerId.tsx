@@ -7,11 +7,11 @@ import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { DetailRow, PageHeader, Section } from "@/components/common/page-header";
 import { EmptyState, ErrorState, LoadingState, Unauthorized } from "@/components/common/states";
 import { StatusBadge } from "@/components/common/status-badge";
+import { CustomerForm } from "@/components/customers/customer-form";
 import {
   buildUpdateCustomerPayload,
-  CustomerForm,
   type CustomerFormValues,
-} from "@/components/customers/customer-form";
+} from "@/components/customers/customer-form.utils";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useErp } from "@/context/erp-context";

@@ -9,6 +9,7 @@ import { WeeklyCalendar } from "@/components/calendar/weekly-calendar";
 import { ActivityTable } from "@/components/calendar/activity-table";
 import { ActivityDrawer } from "@/components/calendar/activity-drawer";
 import { Gantt } from "@/components/calendar/gantt";
+import { MachineShiftTimeline } from "@/components/machines/machine-shift-timeline";
 import { MonthView } from "@/components/calendar/month-view";
 import { useErp, useRoleActivities } from "@/context/erp-context";
 import { MACHINES, EMPLOYEES } from "@/data/master";
@@ -62,7 +63,7 @@ function CalendarPage() {
         <TabsContent value="day"><Section title={format(selected, "EEEE, d MMMM yyyy")} description={`${day.length} activities`}><ActivityTable rows={day} onOpen={setOpen} /></Section></TabsContent>
         <TabsContent value="week"><Section title="Week activities" description={`${acts.filter((a) => week.includes(a.date)).length} activities`}><ActivityTable rows={acts.filter((a) => week.includes(a.date)).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))} onOpen={setOpen} /></Section></TabsContent>
         <TabsContent value="month"><Section title={format(selected, "MMMM yyyy")}><MonthView date={selected} today={today} activities={acts} onPick={setSelected} /></Section></TabsContent>
-        <TabsContent value="machine"><Section title="Machine schedule" description={`Gantt preview · ${format(selected, "EEE d MMM")} · 06:00–22:00`}><Gantt by="machine" rows={[...MACHINES.map((m) => m.id), "CMM-01"]} activities={day} onOpen={setOpen} /></Section></TabsContent>
+        <TabsContent value="machine"><Section title="Machine schedule & shift timeline" description={`24-hour shift bands & activity · ${format(selected, "EEE d MMM")}`}><MachineShiftTimeline key={toKey(selected)} activities={acts} machines={[...MACHINES.map((m) => m.id), "CMM-01"]} initialDate={toKey(selected)} onSelectActivity={setOpen} /></Section></TabsContent>
         <TabsContent value="employee"><Section title="Employee schedule" description={format(selected, "EEE d MMM")}><Gantt by="employee" rows={[...EMPLOYEES, "Ravi Krishnan"].filter((v, i, a) => a.indexOf(v) === i)} activities={day} onOpen={setOpen} /></Section></TabsContent>
       </Tabs>
       <ActivityDrawer activity={open} onClose={() => setOpen(null)} />

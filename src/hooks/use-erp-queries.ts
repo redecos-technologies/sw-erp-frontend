@@ -4,51 +4,79 @@ import { COMPANY } from "@/data/company";
 import { DEMO_CUSTOMERS } from "@/data/customers";
 import {
   DEMO_MACHINES,
+  DEMO_MACHINE_ATTRIBUTES,
+  DEMO_MACHINE_FILTER_SETS,
   DEMO_MACHINE_MAINTENANCE,
   DEMO_MACHINE_STATUS_HISTORY,
 } from "@/data/machines";
 import { DEMO_TOOLS, DEMO_TOOL_HISTORY } from "@/data/tools";
+import { DEMO_WORK_ORDERS } from "@/data/work-orders";
 import { DEVICES, SESSIONS, USERS } from "@/data/security";
+import {
+  createDemoCustomer,
+  getDemoCustomersSnapshot,
+  lookupDemoGstin,
+} from "@/services/demo-gst-shift-service";
 import {
   authApi,
   companiesApi,
   customersApi,
   devicesApi,
+  gstApi,
+  machineAttributesApi,
+  machineFilterSetsApi,
   machinesApi,
   sessionsApi,
   toolsApi,
   usersApi,
+  workOrdersApi,
 } from "@/lib/api-client";
 import {
   mapDeviceDtoToDevice,
   mapSessionDtoToSession,
   mapUserRecordToErpUser,
   type AdjustToolLifeRequest,
+  type CancelWorkOrderRequest,
   type ChangePasswordRequest,
   type CompanyDto,
   type ConsumeToolLifeRequest,
   type CreateCustomerRequest,
+  type CreateMachineAttributeRequest,
+  type CreateMachineFilterSetRequest,
   type CreateMachineRequest,
   type CreateMaintenanceRequest,
   type CreateToolRequest,
   type CreateToolResharpeningRequest,
   type CreateUserRequest,
+  type CreateWorkOrderPartRequest,
+  type CreateWorkOrderRequest,
   type CustomerDetailDto,
   type CustomerListItemDto,
   type CustomerListResponse,
+  type DuplicateMachineFilterSetRequest,
+  type FilterMachinesRequest,
+  type FilterMachinesResponse,
   type ListCustomersQuery,
   type ListDevicesQuery,
+  type ListMachineAttributesQuery,
   type ListMachinesQuery,
   type ListMaintenanceQuery,
   type ListStatusHistoryQuery,
   type ListToolHistoryQuery,
   type ListToolsQuery,
+  type ListWorkOrderPartsQuery,
+  type ListWorkOrdersQuery,
+  type MachineAttributeDefinitionDto,
   type MachineDetailDto,
+  type MachineFilterConditionDto,
+  type MachineFilterSetDto,
   type MachineListItemDto,
   type MachineListResponse,
   type MachineMaintenanceDto,
   type MachineMaintenanceListResponse,
   type MachineStatusHistoryListResponse,
+  type ReleaseWorkOrderRequest,
+  type ReorderMachineAttributesRequest,
   type RestoreMachineRequest,
   type ToolDetailDto,
   type ToolHistoryListResponse,
@@ -57,6 +85,9 @@ import {
   type TransferOwnershipRequest,
   type UpdateCompanyRequest,
   type UpdateCustomerRequest,
+  type UpdateMachineAttributeRequest,
+  type UpdateMachineAttributeStatusRequest,
+  type UpdateMachineFilterSetRequest,
   type UpdateMachineRequest,
   type UpdateMachineStatusRequest,
   type UpdateMaintenanceRequest,
@@ -64,6 +95,13 @@ import {
   type UpdateToolRequest,
   type UpdateToolStatusRequest,
   type UpdateUserRoleRequest,
+  type UpdateWorkOrderPartRequest,
+  type UpdateWorkOrderRequest,
+  type WorkOrderDetailDto,
+  type WorkOrderListItemDto,
+  type WorkOrderListResponse,
+  type WorkOrderPartListResponse,
+  type WorkOrderSummaryDto,
 } from "@/types/api";
 import type { Device, ErpUser, Role, Session } from "@/types/erp";
 
@@ -85,6 +123,13 @@ export const erpKeys = {
     ["erp", "machines", "detail", id, "maintenance", query ?? {}] as const,
   machineMaintenance: (id: string, maintenanceId: string) =>
     ["erp", "machines", "detail", id, "maintenance", maintenanceId] as const,
+  machineAttributes: (query?: ListMachineAttributesQuery) =>
+    ["erp", "machine-attributes", query ?? {}] as const,
+  machineAttribute: (id: string) => ["erp", "machine-attributes", "detail", id] as const,
+  machineFilterSets: ["erp", "machine-filter-sets"] as const,
+  machineFilterSet: (id: string) => ["erp", "machine-filter-sets", "detail", id] as const,
+  filteredMachines: (body: FilterMachinesRequest) =>
+    ["erp", "machines", "filtered", body] as const,
   tools: (query?: ListToolsQuery) => ["erp", "tools", query ?? {}] as const,
   tool: (id: string) => ["erp", "tools", "detail", id] as const,
   toolLifeHistory: (id: string, query?: ListToolHistoryQuery) =>
@@ -93,6 +138,11 @@ export const erpKeys = {
     ["erp", "tools", "detail", id, "resharpening-history", query ?? {}] as const,
   toolHistory: (id: string, query?: ListToolHistoryQuery) =>
     ["erp", "tools", "detail", id, "history", query ?? {}] as const,
+  workOrders: (query?: ListWorkOrdersQuery) => ["erp", "work-orders", query ?? {}] as const,
+  workOrdersSummary: ["erp", "work-orders", "summary"] as const,
+  workOrder: (id: string) => ["erp", "work-orders", "detail", id] as const,
+  workOrderParts: (id: string, query?: ListWorkOrderPartsQuery) =>
+    ["erp", "work-orders", "detail", id, "parts", query ?? {}] as const,
 };
 
 const DEMO_COMPANY: CompanyDto = {
@@ -409,7 +459,7 @@ function filterDemoCustomers(query: ListCustomersQuery): CustomerListResponse {
   const sortBy = query.sortBy ?? "createdAt";
   const sortOrder = query.sortOrder ?? "desc";
 
-  const filtered = DEMO_CUSTOMERS.filter((c) => {
+  const filtered = getDemoCustomersSnapshot().filter((c) => {
     if (statusFilter !== "ALL" && c.status !== statusFilter) return false;
     if (query.customerType && c.customerType !== query.customerType) return false;
     if (city && !(c.billingAddress.city ?? "").toLowerCase().includes(city)) return false;
@@ -465,52 +515,53 @@ function filterDemoCustomers(query: ListCustomersQuery): CustomerListResponse {
 export function useCustomersQuery(queryParams: ListCustomersQuery = {}) {
   const { isAuthenticated, role } = useErp();
   const canRead = canReadCustomers(role);
-  const query = useQuery<CustomerListResponse>({
-    queryKey: erpKeys.customers(queryParams),
-    queryFn: () => customersApi.list(queryParams),
-    enabled: isAuthenticated && canRead,
+  return useQuery<CustomerListResponse>({
+    queryKey: [...erpKeys.customers(queryParams), isAuthenticated ? "live" : "demo"],
+    queryFn: () =>
+      isAuthenticated
+        ? customersApi.list(queryParams)
+        : Promise.resolve(filterDemoCustomers(queryParams)),
+    enabled: canRead,
     placeholderData: (prev) => prev,
   });
-
-  if (!isAuthenticated) {
-    return {
-      ...query,
-      data: filterDemoCustomers(queryParams),
-      isLoading: false,
-      isError: false,
-      error: null,
-    };
-  }
-  return query;
 }
 
 export function useCustomerQuery(customerId: string) {
   const { isAuthenticated, role } = useErp();
   const canRead = canReadCustomers(role);
-  const query = useQuery<CustomerDetailDto>({
-    queryKey: erpKeys.customer(customerId),
-    queryFn: () => customersApi.getById(customerId),
-    enabled: isAuthenticated && canRead && Boolean(customerId),
+  return useQuery<CustomerDetailDto | undefined>({
+    queryKey: [...erpKeys.customer(customerId), isAuthenticated ? "live" : "demo"],
+    queryFn: () =>
+      isAuthenticated
+        ? customersApi.getById(customerId)
+        : Promise.resolve(getDemoCustomersSnapshot().find((c) => c.id === customerId)),
+    enabled: canRead && Boolean(customerId),
   });
-
-  if (!isAuthenticated) {
-    return {
-      ...query,
-      data: DEMO_CUSTOMERS.find((c) => c.id === customerId),
-      isLoading: false,
-      isError: false,
-      error: null,
-    };
-  }
-  return query;
 }
 
 export function useCreateCustomerMutation() {
+  const { isAuthenticated } = useErp();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: CreateCustomerRequest) => customersApi.create(body),
+    mutationFn: (body: CreateCustomerRequest) =>
+      isAuthenticated ? customersApi.create(body) : createDemoCustomer(body),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["erp", "customers"] });
+    },
+  });
+}
+
+export function useGstLookupMutation() {
+  const { isAuthenticated, role } = useErp();
+  return useMutation({
+    mutationFn: (gstin: string) => {
+      if (isAuthenticated) {
+        return gstApi.lookup(gstin);
+      }
+      if (role !== "owner" && role !== "admin") {
+        throw new Error("Only Owner or Admin can perform GSTIN cache lookups.");
+      }
+      return lookupDemoGstin(gstin);
     },
   });
 }
@@ -554,27 +605,37 @@ function filterDemoMachines(query: ListMachinesQuery): MachineListResponse {
   const limit = query.limit ?? 20;
   const search = query.search?.trim().toLowerCase() ?? "";
   const manufacturerFilter = query.manufacturer?.trim().toLowerCase() ?? "";
-  const locationFilter = query.locationName?.trim().toLowerCase() ?? "";
+  const bayFilter = query.shopFloorBay?.trim().toLowerCase() ?? "";
   const sortBy = query.sortBy ?? "createdAt";
   const sortOrder = query.sortOrder ?? "desc";
 
   const filtered = DEMO_MACHINES.filter((m) => {
-    if (query.status === undefined && query.includeArchived !== true && m.archivedAt !== null) {
+    if (query.includeArchived !== true && m.archivedAt !== null) {
       return false;
     }
-    if (query.status && query.status !== "ALL" && m.status !== query.status) {
+    if (
+      query.operationalStatus &&
+      query.operationalStatus !== "ALL" &&
+      m.operationalStatus !== query.operationalStatus
+    ) {
       return false;
     }
-    if (query.machineType && m.machineType !== query.machineType) {
+    if (query.machineSubtype && m.machineSubtype !== query.machineSubtype) {
       return false;
     }
-    if (query.machineCategory && m.machineCategory !== query.machineCategory) {
+    if (query.axesConfiguration && m.axesConfiguration !== query.axesConfiguration) {
+      return false;
+    }
+    if (query.spindleTaper && m.spindleTaper !== query.spindleTaper) {
+      return false;
+    }
+    if (query.controllerBrand && m.controllerBrand !== query.controllerBrand) {
       return false;
     }
     if (manufacturerFilter && !(m.manufacturer ?? "").toLowerCase().includes(manufacturerFilter)) {
       return false;
     }
-    if (locationFilter && !(m.locationName ?? "").toLowerCase().includes(locationFilter)) {
+    if (bayFilter && !(m.shopFloorBay ?? "").toLowerCase().includes(bayFilter)) {
       return false;
     }
     if (search) {
@@ -583,7 +644,9 @@ function filterDemoMachines(query: ListMachinesQuery): MachineListResponse {
         m.machineName,
         m.manufacturer ?? "",
         m.model ?? "",
+        m.shopFloorBay ?? "",
         m.serialNumber ?? "",
+        m.controllerModel ?? "",
       ]
         .join(" ")
         .toLowerCase();
@@ -592,7 +655,14 @@ function filterDemoMachines(query: ListMachinesQuery): MachineListResponse {
     return true;
   });
 
+  const numericSortFields = new Set(["maxSpindleRpm", "spindlePowerKw", "hourlyRate"]);
   const sorted = [...filtered].sort((a, b) => {
+    if (numericSortFields.has(sortBy)) {
+      const aNum = Number(a[sortBy] ?? 0);
+      const bNum = Number(b[sortBy] ?? 0);
+      const cmp = aNum - bNum;
+      return sortOrder === "asc" ? cmp : -cmp;
+    }
     const aVal = String(a[sortBy] ?? "");
     const bVal = String(b[sortBy] ?? "");
     const cmp = aVal.localeCompare(bVal);
@@ -606,14 +676,30 @@ function filterDemoMachines(query: ListMachinesQuery): MachineListResponse {
     id: m.id,
     machineCode: m.machineCode,
     machineName: m.machineName,
-    machineType: m.machineType,
-    machineCategory: m.machineCategory,
+    machineSubtype: m.machineSubtype,
     manufacturer: m.manufacturer,
     model: m.model,
+    shopFloorBay: m.shopFloorBay,
+    operationalStatus: m.operationalStatus,
+    axesConfiguration: m.axesConfiguration,
+    xTravelMm: m.xTravelMm,
+    yTravelMm: m.yTravelMm,
+    zTravelMm: m.zTravelMm,
+    tableLengthMm: m.tableLengthMm,
+    tableWidthMm: m.tableWidthMm,
+    maxWorkpieceWeightKg: m.maxWorkpieceWeightKg,
+    maxSpindleRpm: m.maxSpindleRpm,
+    spindlePowerKw: m.spindlePowerKw,
+    spindleTaper: m.spindleTaper,
+    atcCapacity: m.atcCapacity,
+    coolantTypes: m.coolantTypes,
+    controllerBrand: m.controllerBrand,
+    controllerModel: m.controllerModel,
+    hourlyRate: m.hourlyRate,
     serialNumber: m.serialNumber,
-    locationName: m.locationName,
-    specifications: m.specifications,
-    status: m.status,
+    customAttributes: m.customAttributes,
+    specIncomplete: m.specIncomplete,
+    archivedAt: m.archivedAt,
     createdAt: m.createdAt,
   }));
 
@@ -835,6 +921,408 @@ export function useUpdateMaintenanceMutation() {
   });
 }
 
+export function canReadMachineAttributes(role: Role, permissions?: readonly string[]): boolean {
+  if (!MACHINE_READ_ROLES.includes(role)) return false;
+  if (permissions && permissions.length > 0 && permissions.includes("machine:read")) {
+    return (
+      permissions.includes("machine_attribute:read") || permissions.includes("machine:read")
+    );
+  }
+  return true;
+}
+
+export function canManageMachineAttributes(role: Role, permissions?: readonly string[]): boolean {
+  if (!MACHINE_MANAGE_ROLES.includes(role)) return false;
+  if (permissions && permissions.length > 0 && permissions.includes("machine:create")) {
+    return (
+      permissions.includes("machine_attribute:manage") || permissions.includes("machine:update")
+    );
+  }
+  return true;
+}
+
+export function useMachineAttributesQuery(queryParams: ListMachineAttributesQuery = {}) {
+  const { isAuthenticated, role, authUser } = useErp();
+  const canRead = canReadMachineAttributes(role, authUser?.permissions);
+  const query = useQuery<MachineAttributeDefinitionDto[]>({
+    queryKey: erpKeys.machineAttributes(queryParams),
+    queryFn: () => machineAttributesApi.list(queryParams),
+    enabled: isAuthenticated && canRead,
+  });
+
+  if (!isAuthenticated) {
+    const filtered = DEMO_MACHINE_ATTRIBUTES.filter((def) => {
+      if (queryParams.includeInactive !== true && !def.isActive) return false;
+      if (queryParams.dataType && def.dataType !== queryParams.dataType) return false;
+      if (queryParams.isFilterable !== undefined && def.isFilterable !== queryParams.isFilterable) {
+        return false;
+      }
+      if (queryParams.isSearchable !== undefined && def.isSearchable !== queryParams.isSearchable) {
+        return false;
+      }
+      if (queryParams.isVisible !== undefined && def.isVisible !== queryParams.isVisible) {
+        return false;
+      }
+      return true;
+    }).sort((a, b) => a.displayOrder - b.displayOrder);
+
+    return {
+      ...query,
+      data: filtered,
+      isLoading: false,
+      isError: false,
+      error: null,
+    };
+  }
+  return query;
+}
+
+export function useMachineAttributeQuery(attributeId: string) {
+  const { isAuthenticated, role, authUser } = useErp();
+  const canRead = canReadMachineAttributes(role, authUser?.permissions);
+  const query = useQuery<MachineAttributeDefinitionDto>({
+    queryKey: erpKeys.machineAttribute(attributeId),
+    queryFn: () => machineAttributesApi.getById(attributeId),
+    enabled: isAuthenticated && canRead && Boolean(attributeId),
+  });
+
+  if (!isAuthenticated) {
+    return {
+      ...query,
+      data: DEMO_MACHINE_ATTRIBUTES.find((d) => d.id === attributeId),
+      isLoading: false,
+      isError: false,
+      error: null,
+    };
+  }
+  return query;
+}
+
+export function useCreateMachineAttributeMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateMachineAttributeRequest) => machineAttributesApi.create(body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["erp", "machine-attributes"] });
+    },
+  });
+}
+
+export function useUpdateMachineAttributeMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      attributeId,
+      body,
+    }: {
+      attributeId: string;
+      body: UpdateMachineAttributeRequest;
+    }) => machineAttributesApi.update(attributeId, body),
+    onSuccess: (_data, { attributeId }) => {
+      void queryClient.invalidateQueries({ queryKey: ["erp", "machine-attributes"] });
+      void queryClient.invalidateQueries({ queryKey: erpKeys.machineAttribute(attributeId) });
+    },
+  });
+}
+
+export function useUpdateMachineAttributeStatusMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      attributeId,
+      body,
+    }: {
+      attributeId: string;
+      body: UpdateMachineAttributeStatusRequest;
+    }) => machineAttributesApi.updateStatus(attributeId, body),
+    onSuccess: (_data, { attributeId }) => {
+      void queryClient.invalidateQueries({ queryKey: ["erp", "machine-attributes"] });
+      void queryClient.invalidateQueries({ queryKey: erpKeys.machineAttribute(attributeId) });
+    },
+  });
+}
+
+export function useReorderMachineAttributesMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: ReorderMachineAttributesRequest) => machineAttributesApi.reorder(body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["erp", "machine-attributes"] });
+    },
+  });
+}
+
+export function canReadMachineFilterSets(role: Role, permissions?: readonly string[]): boolean {
+  if (!MACHINE_READ_ROLES.includes(role)) return false;
+  if (permissions && permissions.length > 0 && permissions.includes("machine:read")) {
+    return (
+      permissions.includes("machine_filter_set:read") || permissions.includes("machine:read")
+    );
+  }
+  return true;
+}
+
+export function canManageMachineFilterSets(role: Role, permissions?: readonly string[]): boolean {
+  if (!MACHINE_MANAGE_ROLES.includes(role)) return false;
+  if (permissions && permissions.length > 0 && permissions.includes("machine:create")) {
+    return (
+      permissions.includes("machine_filter_set:manage") || permissions.includes("machine:update")
+    );
+  }
+  return true;
+}
+
+function matchesDemoCondition(
+  machine: MachineDetailDto,
+  cond: MachineFilterConditionDto,
+): boolean {
+  const rawVal =
+    cond.source === "STANDARD"
+      ? (machine as unknown as Record<string, unknown>)[cond.field]
+      : machine.customAttributes?.[cond.field];
+
+  switch (cond.operator) {
+    case "EQUALS": {
+      if (typeof cond.value === "number") return Number(rawVal) === cond.value;
+      return String(rawVal ?? "").toLowerCase() === String(cond.value ?? "").toLowerCase();
+    }
+    case "NOT_EQUALS": {
+      if (rawVal === undefined || rawVal === null) return true;
+      return String(rawVal).toLowerCase() !== String(cond.value ?? "").toLowerCase();
+    }
+    case "CONTAINS": {
+      if (Array.isArray(rawVal)) {
+        return rawVal.map(String).includes(String(cond.value ?? ""));
+      }
+      return String(rawVal ?? "")
+        .toLowerCase()
+        .includes(String(cond.value ?? "").toLowerCase());
+    }
+    case "NOT_CONTAINS": {
+      if (rawVal === undefined || rawVal === null) return true;
+      return !String(rawVal)
+        .toLowerCase()
+        .includes(String(cond.value ?? "").toLowerCase());
+    }
+    case "STARTS_WITH":
+      return String(rawVal ?? "")
+        .toLowerCase()
+        .startsWith(String(cond.value ?? "").toLowerCase());
+    case "GT":
+      return rawVal !== null && rawVal !== undefined && Number(rawVal) > Number(cond.value);
+    case "LT":
+      return rawVal !== null && rawVal !== undefined && Number(rawVal) < Number(cond.value);
+    case "GTE":
+      return rawVal !== null && rawVal !== undefined && Number(rawVal) >= Number(cond.value);
+    case "LTE":
+      return rawVal !== null && rawVal !== undefined && Number(rawVal) <= Number(cond.value);
+    case "BETWEEN": {
+      const range = cond.value as { min?: number; max?: number; from?: string; to?: string };
+      if (range.min !== undefined && range.max !== undefined) {
+        if (rawVal === null || rawVal === undefined) return false;
+        const n = Number(rawVal);
+        return n >= range.min && n <= range.max;
+      }
+      if (range.from !== undefined && range.to !== undefined) {
+        const d = String(rawVal ?? "");
+        return d >= range.from && d <= range.to;
+      }
+      return false;
+    }
+    case "IS_TRUE":
+      return rawVal === true;
+    case "IS_FALSE":
+      return rawVal === false;
+    case "BEFORE":
+      return typeof rawVal === "string" && rawVal < String(cond.value ?? "");
+    case "AFTER":
+      return typeof rawVal === "string" && rawVal > String(cond.value ?? "");
+    case "IS":
+      return String(rawVal ?? "") === String(cond.value ?? "");
+    case "IS_NOT":
+      return rawVal === null || rawVal === undefined || String(rawVal) !== String(cond.value ?? "");
+    case "CONTAINS_ANY": {
+      if (!Array.isArray(rawVal) || !Array.isArray(cond.value)) return false;
+      const set = new Set(rawVal.map(String));
+      return cond.value.map(String).some((v) => set.has(v));
+    }
+    case "CONTAINS_ALL": {
+      if (!Array.isArray(rawVal) || !Array.isArray(cond.value)) return false;
+      const set = new Set(rawVal.map(String));
+      return cond.value.map(String).every((v) => set.has(v));
+    }
+  }
+}
+
+function evaluateDemoFilteredMachines(body: FilterMachinesRequest): FilterMachinesResponse {
+  const savedSet = body.filterSetId
+    ? DEMO_MACHINE_FILTER_SETS.find((s) => s.id === body.filterSetId)
+    : undefined;
+  const conditions = body.filter?.conditions ?? savedSet?.filterConfig.conditions ?? [];
+  const search = body.search?.trim().toLowerCase() ?? "";
+  const page = body.page ?? 1;
+  const limit = body.limit ?? 20;
+  const sortBy = body.sortBy ?? "createdAt";
+  const sortOrder = body.sortOrder ?? "desc";
+
+  const filtered = DEMO_MACHINES.filter((m) => {
+    if (body.includeArchived !== true && m.archivedAt !== null) return false;
+    if (search) {
+      const hay = [
+        m.machineCode,
+        m.machineName,
+        m.manufacturer ?? "",
+        m.model ?? "",
+        m.shopFloorBay ?? "",
+        m.serialNumber ?? "",
+        m.controllerModel ?? "",
+      ]
+        .join(" ")
+        .toLowerCase();
+      if (!hay.includes(search)) return false;
+    }
+    return conditions.every((cond) => matchesDemoCondition(m, cond));
+  });
+
+  const numericSortFields = new Set(["maxSpindleRpm", "spindlePowerKw", "hourlyRate"]);
+  const sorted = [...filtered].sort((a, b) => {
+    if (numericSortFields.has(sortBy)) {
+      const cmp = Number(a[sortBy] ?? 0) - Number(b[sortBy] ?? 0);
+      return sortOrder === "asc" ? cmp : -cmp;
+    }
+    const cmp = String(a[sortBy] ?? "").localeCompare(String(b[sortBy] ?? ""));
+    return sortOrder === "asc" ? cmp : -cmp;
+  });
+
+  const totalItems = sorted.length;
+  const totalPages = totalItems === 0 ? 0 : Math.ceil(totalItems / limit);
+  const start = (page - 1) * limit;
+  const items: MachineListItemDto[] = sorted.slice(start, start + limit).map((m) => ({
+    id: m.id,
+    machineCode: m.machineCode,
+    machineName: m.machineName,
+    machineSubtype: m.machineSubtype,
+    manufacturer: m.manufacturer,
+    model: m.model,
+    shopFloorBay: m.shopFloorBay,
+    operationalStatus: m.operationalStatus,
+    axesConfiguration: m.axesConfiguration,
+    xTravelMm: m.xTravelMm,
+    yTravelMm: m.yTravelMm,
+    zTravelMm: m.zTravelMm,
+    tableLengthMm: m.tableLengthMm,
+    tableWidthMm: m.tableWidthMm,
+    maxWorkpieceWeightKg: m.maxWorkpieceWeightKg,
+    maxSpindleRpm: m.maxSpindleRpm,
+    spindlePowerKw: m.spindlePowerKw,
+    spindleTaper: m.spindleTaper,
+    atcCapacity: m.atcCapacity,
+    coolantTypes: m.coolantTypes,
+    controllerBrand: m.controllerBrand,
+    controllerModel: m.controllerModel,
+    hourlyRate: m.hourlyRate,
+    serialNumber: m.serialNumber,
+    customAttributes: m.customAttributes,
+    specIncomplete: m.specIncomplete,
+    archivedAt: m.archivedAt,
+    createdAt: m.createdAt,
+  }));
+
+  return {
+    items,
+    pagination: { page, limit, totalItems, totalPages },
+    appliedFilterSetId: savedSet?.id ?? null,
+    warnings: savedSet?.warnings ?? [],
+  };
+}
+
+export function useFilteredMachinesQuery(body: FilterMachinesRequest, enabled: boolean) {
+  const { isAuthenticated, role } = useErp();
+  const canRead = canReadMachines(role);
+  const query = useQuery<FilterMachinesResponse>({
+    queryKey: erpKeys.filteredMachines(body),
+    queryFn: () => machinesApi.filter(body),
+    enabled: isAuthenticated && canRead && enabled,
+    placeholderData: (prev) => prev,
+  });
+
+  if (!isAuthenticated) {
+    return {
+      ...query,
+      data: enabled ? evaluateDemoFilteredMachines(body) : undefined,
+      isLoading: false,
+      isError: false,
+      error: null,
+    };
+  }
+  return query;
+}
+
+export function useMachineFilterSetsQuery() {
+  const { isAuthenticated, role, authUser } = useErp();
+  const canRead = canReadMachineFilterSets(role, authUser?.permissions);
+  const query = useQuery<MachineFilterSetDto[]>({
+    queryKey: erpKeys.machineFilterSets,
+    queryFn: () => machineFilterSetsApi.list(),
+    enabled: isAuthenticated && canRead,
+  });
+
+  if (!isAuthenticated) {
+    return {
+      ...query,
+      data: DEMO_MACHINE_FILTER_SETS,
+      isLoading: false,
+      isError: false,
+      error: null,
+    };
+  }
+  return query;
+}
+
+export function useCreateMachineFilterSetMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateMachineFilterSetRequest) => machineFilterSetsApi.create(body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: erpKeys.machineFilterSets });
+    },
+  });
+}
+
+export function useUpdateMachineFilterSetMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: UpdateMachineFilterSetRequest }) =>
+      machineFilterSetsApi.update(id, body),
+    onSuccess: (_data, { id }) => {
+      void queryClient.invalidateQueries({ queryKey: erpKeys.machineFilterSets });
+      void queryClient.invalidateQueries({ queryKey: erpKeys.machineFilterSet(id) });
+      void queryClient.invalidateQueries({ queryKey: ["erp", "machines", "filtered"] });
+    },
+  });
+}
+
+export function useDuplicateMachineFilterSetMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body?: DuplicateMachineFilterSetRequest }) =>
+      machineFilterSetsApi.duplicate(id, body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: erpKeys.machineFilterSets });
+    },
+  });
+}
+
+export function useDeleteMachineFilterSetMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => machineFilterSetsApi.remove(id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: erpKeys.machineFilterSets });
+    },
+  });
+}
+
 const TOOL_READ_ROLES: readonly Role[] = ["owner", "admin", "planner"];
 const TOOL_MANAGE_ROLES: readonly Role[] = ["owner", "admin"];
 
@@ -863,24 +1351,24 @@ function filterDemoTools(query: ListToolsQuery): ToolListResponse {
   const sortOrder = query.sortOrder ?? "desc";
 
   const filtered = DEMO_TOOLS.filter((t) => {
-      if (query.status === undefined && query.includeArchived !== true && t.archivedAt !== null) {
-        return false;
-      }
-      if (query.status && query.status !== "ALL" && t.status !== query.status) return false;
-      if (query.subType && t.subType !== query.subType) return false;
-      if (query.substrate && t.substrate !== query.substrate) return false;
-      if (query.coating && t.coating !== query.coating) return false;
-      if (query.coolant && t.coolant !== query.coolant) return false;
-      if (query.isoGroup && !(t.isoGroups ?? []).includes(query.isoGroup)) return false;
-      if (query.toolCondition && t.toolCondition !== query.toolCondition) return false;
-      if (query.lifeStatus === "LOW" && t.lifeStatus !== "LOW") return false;
-      if (query.lifeStatus === "EXHAUSTED" && t.lifeStatus !== "EXHAUSTED") return false;
-      if (search) {
-        const hay = [t.toolCode, t.toolName, t.serialNumber ?? ""].join(" ").toLowerCase();
-        if (!hay.includes(search)) return false;
-      }
-      return true;
-    });
+    if (query.status === undefined && query.includeArchived !== true && t.archivedAt !== null) {
+      return false;
+    }
+    if (query.status && query.status !== "ALL" && t.status !== query.status) return false;
+    if (query.subType && t.subType !== query.subType) return false;
+    if (query.substrate && t.substrate !== query.substrate) return false;
+    if (query.coating && t.coating !== query.coating) return false;
+    if (query.coolant && t.coolant !== query.coolant) return false;
+    if (query.isoGroup && !(t.isoGroups ?? []).includes(query.isoGroup)) return false;
+    if (query.toolCondition && t.toolCondition !== query.toolCondition) return false;
+    if (query.lifeStatus === "LOW" && t.lifeStatus !== "LOW") return false;
+    if (query.lifeStatus === "EXHAUSTED" && t.lifeStatus !== "EXHAUSTED") return false;
+    if (search) {
+      const hay = [t.toolCode, t.toolName, t.serialNumber ?? ""].join(" ").toLowerCase();
+      if (!hay.includes(search)) return false;
+    }
+    return true;
+  });
 
   const sorted = [...filtered].sort((a, b) => {
     if (sortBy === "remainingLifeHours") {
@@ -964,180 +1452,477 @@ export function useToolQuery(toolId: string) {
   return query;
 }
 
-  export function useToolLifeHistoryQuery(
-    toolId: string,
-    queryParams: ListToolHistoryQuery = {},
-  ) {
+export function useToolLifeHistoryQuery(
+  toolId: string,
+  queryParams: ListToolHistoryQuery = {},
+) {
   const { isAuthenticated, role } = useErp();
   const canRead = canReadTools(role);
-    const query = useQuery<ToolHistoryListResponse>({
-      queryKey: erpKeys.toolLifeHistory(toolId, queryParams),
-      queryFn: () => toolsApi.listLifeHistory(toolId, queryParams),
-      enabled: isAuthenticated && canRead && Boolean(toolId),
-    });
+  const query = useQuery<ToolHistoryListResponse>({
+    queryKey: erpKeys.toolLifeHistory(toolId, queryParams),
+    queryFn: () => toolsApi.listLifeHistory(toolId, queryParams),
+    enabled: isAuthenticated && canRead && Boolean(toolId),
+  });
 
-    if(!isAuthenticated) {
-      const items = (DEMO_TOOL_HISTORY[toolId] ?? []).filter((e) =>
-        LIFE_HISTORY_TYPES.has(e.eventType),
-      );
-      return {
-        ...query,
-        data: {
-          items,
-          pagination: { page: 1, limit: 20, totalItems: items.length, totalPages: items.length ? 1 : 0 },
-        },
-        isLoading: false,
-        isError: false,
-        error: null,
-      };
-    }
-    return query;
+  if (!isAuthenticated) {
+    const items = (DEMO_TOOL_HISTORY[toolId] ?? []).filter((e) =>
+      LIFE_HISTORY_TYPES.has(e.eventType),
+    );
+    return {
+      ...query,
+      data: {
+        items,
+        pagination: { page: 1, limit: 20, totalItems: items.length, totalPages: items.length ? 1 : 0 },
+      },
+      isLoading: false,
+      isError: false,
+      error: null,
+    };
   }
-
-  export function useToolResharpeningHistoryQuery(
-    toolId: string,
-    queryParams: ListToolHistoryQuery = {},
-  ) {
-    const { isAuthenticated, role } = useErp();
-    const canRead = canReadTools(role);
-      const query = useQuery<ToolHistoryListResponse>({
-        queryKey: erpKeys.toolResharpeningHistory(toolId, queryParams),
-        queryFn: () => toolsApi.listResharpeningHistory(toolId, queryParams),
-        enabled: isAuthenticated && canRead && Boolean(toolId),
-      });
-
-      if(!isAuthenticated) {
-        const items = (DEMO_TOOL_HISTORY[toolId] ?? []).filter(
-          (e) => e.eventType === "RESHARPENING" || e.eventType === "REFURBISHMENT",
-        );
-        return {
-          ...query,
-          data: {
-            items,
-            pagination: { page: 1, limit: 20, totalItems: items.length, totalPages: items.length ? 1 : 0 },
-          },
-          isLoading: false,
-          isError: false,
-          error: null,
-        };
-      }
   return query;
-    }
+}
 
-      export function useToolHistoryQuery(toolId: string, queryParams: ListToolHistoryQuery = {}) {
-        const { isAuthenticated, role } = useErp();
-        const canRead = canReadTools(role);
-          const query = useQuery<ToolHistoryListResponse>({
-            queryKey: erpKeys.toolHistory(toolId, queryParams),
-            queryFn: () => toolsApi.listHistory(toolId, queryParams),
-            enabled: isAuthenticated && canRead && Boolean(toolId),
-          });
+export function useToolResharpeningHistoryQuery(
+  toolId: string,
+  queryParams: ListToolHistoryQuery = {},
+) {
+  const { isAuthenticated, role } = useErp();
+  const canRead = canReadTools(role);
+  const query = useQuery<ToolHistoryListResponse>({
+    queryKey: erpKeys.toolResharpeningHistory(toolId, queryParams),
+    queryFn: () => toolsApi.listResharpeningHistory(toolId, queryParams),
+    enabled: isAuthenticated && canRead && Boolean(toolId),
+  });
 
-          if(!isAuthenticated) {
-            const items = DEMO_TOOL_HISTORY[toolId] ?? [];
-            return {
-              ...query,
-              data: {
-                items,
-                pagination: { page: 1, limit: 20, totalItems: items.length, totalPages: items.length ? 1 : 0 },
-              },
-              isLoading: false,
-              isError: false,
-              error: null,
-            };
-          }
+  if (!isAuthenticated) {
+    const items = (DEMO_TOOL_HISTORY[toolId] ?? []).filter(
+      (e) => e.eventType === "RESHARPENING" || e.eventType === "REFURBISHMENT",
+    );
+    return {
+      ...query,
+      data: {
+        items,
+        pagination: { page: 1, limit: 20, totalItems: items.length, totalPages: items.length ? 1 : 0 },
+      },
+      isLoading: false,
+      isError: false,
+      error: null,
+    };
+  }
   return query;
-        }
+}
+
+export function useToolHistoryQuery(toolId: string, queryParams: ListToolHistoryQuery = {}) {
+  const { isAuthenticated, role } = useErp();
+  const canRead = canReadTools(role);
+  const query = useQuery<ToolHistoryListResponse>({
+    queryKey: erpKeys.toolHistory(toolId, queryParams),
+    queryFn: () => toolsApi.listHistory(toolId, queryParams),
+    enabled: isAuthenticated && canRead && Boolean(toolId),
+  });
+
+  if (!isAuthenticated) {
+    const items = DEMO_TOOL_HISTORY[toolId] ?? [];
+    return {
+      ...query,
+      data: {
+        items,
+        pagination: { page: 1, limit: 20, totalItems: items.length, totalPages: items.length ? 1 : 0 },
+      },
+      isLoading: false,
+      isError: false,
+      error: null,
+    };
+  }
+  return query;
+}
 
 export function useCreateToolMutation() {
-          const queryClient = useQueryClient();
-          return useMutation({
-            mutationFn: (body: CreateToolRequest) => toolsApi.create(body),
-            onSuccess: () => {
-              void queryClient.invalidateQueries({ queryKey: ["erp", "tools"] });
-            },
-          });
-        }
-
-        export function useUpdateToolMutation() {
-          const queryClient = useQueryClient();
-          return useMutation({
-            mutationFn: ({ toolId, body }: { toolId: string; body: UpdateToolRequest }) =>
-              toolsApi.update(toolId, body),
-            onSuccess: (_data, { toolId }) => {
-              void queryClient.invalidateQueries({ queryKey: ["erp", "tools"] });
-              void queryClient.invalidateQueries({ queryKey: erpKeys.tool(toolId) });
-            },
-          });
-        }
-
-          export function useRetireToolMutation() {
-            const queryClient = useQueryClient();
-            return useMutation({
-              mutationFn: (toolId: string) => toolsApi.retire(toolId),
-              onSuccess: (_data, toolId) => {
-                void queryClient.invalidateQueries({ queryKey: ["erp", "tools"] });
-                void queryClient.invalidateQueries({ queryKey: erpKeys.tool(toolId) });
-              },
-            });
-          }
-
-            export function useUpdateToolConditionMutation() {
-              const queryClient = useQueryClient();
-              return useMutation({
-                mutationFn: ({ toolId, body }: { toolId: string; body: UpdateToolConditionRequest }) =>
-                  toolsApi.updateCondition(toolId, body),
-                onSuccess: (_data, { toolId }) => {
-                  void queryClient.invalidateQueries({ queryKey: ["erp", "tools"] });
-                  void queryClient.invalidateQueries({ queryKey: erpKeys.tool(toolId) });
-                },
-              });
-            }
-
-            export function useUpdateToolStatusMutation() {
-              const queryClient = useQueryClient();
-              return useMutation({
-                  mutationFn: ({ toolId, body }: { toolId: string; body: UpdateToolStatusRequest }) =>
-                    toolsApi.updateStatus(toolId, body),
-                    onSuccess: (_data, { toolId }) => {
-                      void queryClient.invalidateQueries({ queryKey: ["erp", "tools"] });
-                      void queryClient.invalidateQueries({ queryKey: erpKeys.tool(toolId) });
-                    },
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateToolRequest) => toolsApi.create(body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["erp", "tools"] });
+    },
   });
-            }
+}
 
-            export function useConsumeToolLifeMutation() {
-              const queryClient = useQueryClient();
-              return useMutation({
-                  mutationFn: ({ toolId, body }: { toolId: string; body: ConsumeToolLifeRequest }) =>
-                    toolsApi.consumeLife(toolId, body),
-                    onSuccess: (_data, { toolId }) => {
-                      void queryClient.invalidateQueries({ queryKey: ["erp", "tools"] });
-                      void queryClient.invalidateQueries({ queryKey: erpKeys.tool(toolId) });
-                    },
+export function useUpdateToolMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ toolId, body }: { toolId: string; body: UpdateToolRequest }) =>
+      toolsApi.update(toolId, body),
+    onSuccess: (_data, { toolId }) => {
+      void queryClient.invalidateQueries({ queryKey: ["erp", "tools"] });
+      void queryClient.invalidateQueries({ queryKey: erpKeys.tool(toolId) });
+    },
   });
-            }
+}
 
-            export function useAdjustToolLifeMutation() {
-              const queryClient = useQueryClient();
-              return useMutation({
-                  mutationFn: ({ toolId, body }: { toolId: string; body: AdjustToolLifeRequest }) =>
-                    toolsApi.adjustLife(toolId, body),
-                    onSuccess: (_data, { toolId }) => {
-                      void queryClient.invalidateQueries({ queryKey: ["erp", "tools"] });
-                      void queryClient.invalidateQueries({ queryKey: erpKeys.tool(toolId) });
-                    },
+export function useRetireToolMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (toolId: string) => toolsApi.retire(toolId),
+    onSuccess: (_data, toolId) => {
+      void queryClient.invalidateQueries({ queryKey: ["erp", "tools"] });
+      void queryClient.invalidateQueries({ queryKey: erpKeys.tool(toolId) });
+    },
   });
-            }
+}
 
-            export function useCreateToolResharpeningMutation() {
-              const queryClient = useQueryClient();
-              return useMutation({
-                  mutationFn: ({ toolId, body }: { toolId: string; body: CreateToolResharpeningRequest }) =>
-                    toolsApi.createResharpening(toolId, body),
-                    onSuccess: (_data, { toolId }) => {
-                      void queryClient.invalidateQueries({ queryKey: ["erp", "tools"] });
-                      void queryClient.invalidateQueries({ queryKey: erpKeys.tool(toolId) });
-                    },
+export function useUpdateToolConditionMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ toolId, body }: { toolId: string; body: UpdateToolConditionRequest }) =>
+      toolsApi.updateCondition(toolId, body),
+    onSuccess: (_data, { toolId }) => {
+      void queryClient.invalidateQueries({ queryKey: ["erp", "tools"] });
+      void queryClient.invalidateQueries({ queryKey: erpKeys.tool(toolId) });
+    },
   });
-            }
+}
+
+export function useUpdateToolStatusMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ toolId, body }: { toolId: string; body: UpdateToolStatusRequest }) =>
+      toolsApi.updateStatus(toolId, body),
+    onSuccess: (_data, { toolId }) => {
+      void queryClient.invalidateQueries({ queryKey: ["erp", "tools"] });
+      void queryClient.invalidateQueries({ queryKey: erpKeys.tool(toolId) });
+    },
+  });
+}
+
+export function useConsumeToolLifeMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ toolId, body }: { toolId: string; body: ConsumeToolLifeRequest }) =>
+      toolsApi.consumeLife(toolId, body),
+    onSuccess: (_data, { toolId }) => {
+      void queryClient.invalidateQueries({ queryKey: ["erp", "tools"] });
+      void queryClient.invalidateQueries({ queryKey: erpKeys.tool(toolId) });
+    },
+  });
+}
+
+export function useAdjustToolLifeMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ toolId, body }: { toolId: string; body: AdjustToolLifeRequest }) =>
+      toolsApi.adjustLife(toolId, body),
+    onSuccess: (_data, { toolId }) => {
+      void queryClient.invalidateQueries({ queryKey: ["erp", "tools"] });
+      void queryClient.invalidateQueries({ queryKey: erpKeys.tool(toolId) });
+    },
+  });
+}
+
+export function useCreateToolResharpeningMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ toolId, body }: { toolId: string; body: CreateToolResharpeningRequest }) =>
+      toolsApi.createResharpening(toolId, body),
+    onSuccess: (_data, { toolId }) => {
+      void queryClient.invalidateQueries({ queryKey: ["erp", "tools"] });
+      void queryClient.invalidateQueries({ queryKey: erpKeys.tool(toolId) });
+    },
+  });
+}
+
+const WORK_ORDER_READ_ROLES: Role[] = [
+  "owner",
+  "admin",
+  "planner",
+  "shopfloor",
+  "qc",
+  "dispatch",
+];
+const WORK_ORDER_MANAGE_ROLES: Role[] = ["owner", "admin"];
+
+export function canReadWorkOrders(role: Role): boolean {
+  return WORK_ORDER_READ_ROLES.includes(role);
+}
+
+export function canManageWorkOrders(role: Role): boolean {
+  return WORK_ORDER_MANAGE_ROLES.includes(role);
+}
+
+function filterDemoWorkOrders(query: ListWorkOrdersQuery): WorkOrderListResponse {
+  const page = query.page ?? 1;
+  const limit = query.limit ?? 20;
+  const search = query.search?.trim().toLowerCase() ?? "";
+  const sortBy = query.sortBy ?? "createdAt";
+  const sortOrder = query.sortOrder ?? "desc";
+
+  const filtered = DEMO_WORK_ORDERS.filter((wo) => {
+    if (query.status && query.status !== "ALL" && wo.status !== query.status) return false;
+    if (query.priority && !wo.parts.some((p) => p.priority === query.priority)) return false;
+    if (query.customerId && wo.customerId !== query.customerId) return false;
+    if (
+      (query.dueFrom || query.dueTo) &&
+      !wo.parts.some((p) => {
+        if (query.dueFrom && p.dueDate < query.dueFrom) return false;
+        if (query.dueTo && p.dueDate > query.dueTo) return false;
+        return true;
+      })
+    ) {
+      return false;
+    }
+    if (search) {
+      const hay = [
+        wo.workOrderNumber,
+        wo.title ?? "",
+        wo.customerPoNumber ?? "",
+        wo.customer.customerName,
+        ...wo.parts.map((p) => p.partNumber),
+      ]
+        .join(" ")
+        .toLowerCase();
+      if (!hay.includes(search)) return false;
+    }
+    return true;
+  });
+
+  const sorted = [...filtered].sort((a, b) => {
+    const cmp = String(a[sortBy] ?? "").localeCompare(String(b[sortBy] ?? ""));
+    return sortOrder === "asc" ? cmp : -cmp;
+  });
+
+  const totalItems = sorted.length;
+  const totalPages = totalItems === 0 ? 0 : Math.ceil(totalItems / limit);
+  const start = (page - 1) * limit;
+  const items: WorkOrderListItemDto[] = sorted.slice(start, start + limit).map((wo) => {
+    const partPrioritySummary = { strict: 0, flexible: 0, urgent: 0 };
+    let earliestPartDueDate: string | null = null;
+    for (const part of wo.parts) {
+      if (part.priority === "STRICT") partPrioritySummary.strict += 1;
+      else if (part.priority === "FLEXIBLE") partPrioritySummary.flexible += 1;
+      else if (part.priority === "URGENT") partPrioritySummary.urgent += 1;
+
+      if (earliestPartDueDate === null || part.dueDate < earliestPartDueDate) {
+        earliestPartDueDate = part.dueDate;
+      }
+    }
+    return {
+      id: wo.id,
+      workOrderNumber: wo.workOrderNumber,
+      customerId: wo.customerId,
+      customer: wo.customer,
+      title: wo.title,
+      customerPoNumber: wo.customerPoNumber,
+      orderDate: wo.orderDate,
+      dueDate: wo.dueDate,
+      status: wo.status,
+      partCount: wo.parts.length,
+      partPrioritySummary,
+      earliestPartDueDate,
+      createdAt: wo.createdAt,
+      updatedAt: wo.updatedAt,
+    };
+  });
+
+  return { items, pagination: { page, limit, totalItems, totalPages } };
+}
+
+function buildDemoWorkOrderSummary(): WorkOrderSummaryDto {
+  const today = new Date().toISOString().slice(0, 10);
+  const nonCancelledParts = DEMO_WORK_ORDERS.filter((wo) => wo.status !== "CANCELLED").flatMap(
+    (wo) => wo.parts,
+  );
+  return {
+    total: DEMO_WORK_ORDERS.length,
+    byStatus: {
+      draft: DEMO_WORK_ORDERS.filter((wo) => wo.status === "DRAFT").length,
+      released: DEMO_WORK_ORDERS.filter((wo) => wo.status === "RELEASED").length,
+      cancelled: DEMO_WORK_ORDERS.filter((wo) => wo.status === "CANCELLED").length,
+    },
+    byPriority: {
+      strict: nonCancelledParts.filter((p) => p.priority === "STRICT").length,
+      flexible: nonCancelledParts.filter((p) => p.priority === "FLEXIBLE").length,
+      urgent: nonCancelledParts.filter((p) => p.priority === "URGENT").length,
+    },
+    overdueCount: nonCancelledParts.filter((p) => p.dueDate < today).length,
+  };
+}
+
+export function useWorkOrdersQuery(queryParams: ListWorkOrdersQuery = {}) {
+  const { isAuthenticated, role } = useErp();
+  const canRead = canReadWorkOrders(role);
+  const query = useQuery<WorkOrderListResponse>({
+    queryKey: erpKeys.workOrders(queryParams),
+    queryFn: () => workOrdersApi.list(queryParams),
+    enabled: isAuthenticated && canRead,
+    placeholderData: (prev) => prev,
+  });
+
+  if (!isAuthenticated) {
+    return {
+      ...query,
+      data: filterDemoWorkOrders(queryParams),
+      isLoading: false,
+      isError: false,
+      error: null,
+    };
+  }
+  return query;
+}
+
+export function useWorkOrderSummaryQuery() {
+  const { isAuthenticated, role } = useErp();
+  const canRead = canReadWorkOrders(role);
+  const query = useQuery<WorkOrderSummaryDto>({
+    queryKey: erpKeys.workOrdersSummary,
+    queryFn: () => workOrdersApi.summary(),
+    enabled: isAuthenticated && canRead,
+  });
+
+  if (!isAuthenticated) {
+    return {
+      ...query,
+      data: buildDemoWorkOrderSummary(),
+      isLoading: false,
+      isError: false,
+      error: null,
+    };
+  }
+  return query;
+}
+
+export function useWorkOrderQuery(workOrderId: string) {
+  const { isAuthenticated, role } = useErp();
+  const canRead = canReadWorkOrders(role);
+  const query = useQuery<WorkOrderDetailDto>({
+    queryKey: erpKeys.workOrder(workOrderId),
+    queryFn: () => workOrdersApi.getById(workOrderId),
+    enabled: isAuthenticated && canRead && Boolean(workOrderId),
+  });
+
+  if (!isAuthenticated) {
+    return {
+      ...query,
+      data: DEMO_WORK_ORDERS.find((wo) => wo.id === workOrderId),
+      isLoading: false,
+      isError: false,
+      error: null,
+    };
+  }
+  return query;
+}
+
+export function useWorkOrderPartsQuery(
+  workOrderId: string,
+  queryParams: ListWorkOrderPartsQuery = {},
+) {
+  const { isAuthenticated, role } = useErp();
+  const canRead = canReadWorkOrders(role);
+  const query = useQuery<WorkOrderPartListResponse>({
+    queryKey: erpKeys.workOrderParts(workOrderId, queryParams),
+    queryFn: () => workOrdersApi.listParts(workOrderId, queryParams),
+    enabled: isAuthenticated && canRead && Boolean(workOrderId),
+  });
+
+  if (!isAuthenticated) {
+    const items = DEMO_WORK_ORDERS.find((wo) => wo.id === workOrderId)?.parts ?? [];
+    return {
+      ...query,
+      data: {
+        items,
+        pagination: { page: 1, limit: 20, totalItems: items.length, totalPages: items.length ? 1 : 0 },
+      },
+      isLoading: false,
+      isError: false,
+      error: null,
+    };
+  }
+  return query;
+}
+
+export function useCreateWorkOrderMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateWorkOrderRequest) => workOrdersApi.create(body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["erp", "work-orders"] });
+    },
+  });
+}
+
+export function useUpdateWorkOrderMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ workOrderId, body }: { workOrderId: string; body: UpdateWorkOrderRequest }) =>
+      workOrdersApi.update(workOrderId, body),
+    onSuccess: (_data, { workOrderId }) => {
+      void queryClient.invalidateQueries({ queryKey: ["erp", "work-orders"] });
+      void queryClient.invalidateQueries({ queryKey: erpKeys.workOrder(workOrderId) });
+    },
+  });
+}
+
+export function useReleaseWorkOrderMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ workOrderId, body }: { workOrderId: string; body?: ReleaseWorkOrderRequest }) =>
+      workOrdersApi.release(workOrderId, body),
+    onSuccess: (_data, { workOrderId }) => {
+      void queryClient.invalidateQueries({ queryKey: ["erp", "work-orders"] });
+      void queryClient.invalidateQueries({ queryKey: erpKeys.workOrder(workOrderId) });
+    },
+  });
+}
+
+export function useCancelWorkOrderMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ workOrderId, body }: { workOrderId: string; body: CancelWorkOrderRequest }) =>
+      workOrdersApi.cancel(workOrderId, body),
+    onSuccess: (_data, { workOrderId }) => {
+      void queryClient.invalidateQueries({ queryKey: ["erp", "work-orders"] });
+      void queryClient.invalidateQueries({ queryKey: erpKeys.workOrder(workOrderId) });
+    },
+  });
+}
+
+export function useAddWorkOrderPartMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ workOrderId, body }: { workOrderId: string; body: CreateWorkOrderPartRequest }) =>
+      workOrdersApi.addPart(workOrderId, body),
+    onSuccess: (_data, { workOrderId }) => {
+      void queryClient.invalidateQueries({ queryKey: ["erp", "work-orders"] });
+      void queryClient.invalidateQueries({ queryKey: erpKeys.workOrder(workOrderId) });
+    },
+  });
+}
+
+export function useUpdateWorkOrderPartMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      workOrderId,
+      partId,
+      body,
+    }: {
+      workOrderId: string;
+      partId: string;
+      body: UpdateWorkOrderPartRequest;
+    }) => workOrdersApi.updatePart(workOrderId, partId, body),
+    onSuccess: (_data, { workOrderId }) => {
+      void queryClient.invalidateQueries({ queryKey: ["erp", "work-orders"] });
+      void queryClient.invalidateQueries({ queryKey: erpKeys.workOrder(workOrderId) });
+    },
+  });
+}
+
+export function useRemoveWorkOrderPartMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ workOrderId, partId }: { workOrderId: string; partId: string }) =>
+      workOrdersApi.removePart(workOrderId, partId),
+    onSuccess: (_data, { workOrderId }) => {
+      void queryClient.invalidateQueries({ queryKey: ["erp", "work-orders"] });
+      void queryClient.invalidateQueries({ queryKey: erpKeys.workOrder(workOrderId) });
+    },
+  });
+}

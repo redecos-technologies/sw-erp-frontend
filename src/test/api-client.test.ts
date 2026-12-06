@@ -8,12 +8,15 @@ import {
   devicesApi,
   getAccessToken,
   healthApi,
+  machineAttributesApi,
+  machineFilterSetsApi,
   machinesApi,
   sessionsApi,
   setAccessToken,
   setSessionInvalidatedHandler,
   toolsApi,
   usersApi,
+  workOrdersApi,
 } from "@/lib/api-client";
 import { arrayBufferToBase64Url, base64UrlToUint8Array } from "@/lib/webauthn";
 import {
@@ -537,17 +540,30 @@ describe("API client & mappers", () => {
           data: [
             {
               id: "mch-1",
-              machineCode: "MCH-000001",
-              machineName: "VMC Machine 01",
-              machineType: "VMC",
-              machineCategory: "MILLING",
+              machineCode: "MCH-00001",
+              machineName: "VMC-01 (Haas VF-2SS)",
+              machineSubtype: "VMC",
               manufacturer: "Haas",
-              model: "VF-2",
+              model: "VF-2SS",
+              shopFloorBay: "Floor 1 - Bay A",
+              operationalStatus: "ACTIVE",
+              axesConfiguration: "THREE_AXIS",
+              xTravelMm: 762,
+              yTravelMm: 406,
+              zTravelMm: 508,
+              maxWorkpieceWeightKg: 1361,
+              maxSpindleRpm: 12000,
+              spindlePowerKw: "22.4",
+              spindleTaper: "BT40",
+              atcCapacity: 30,
+              coolantTypes: ["FLOOD", "THROUGH_SPINDLE_TSC"],
+              controllerBrand: "HAAS",
+              controllerModel: "NGC",
+              hourlyRate: "1350.00",
               serialNumber: "SN12345",
-              locationName: "Floor 1",
-              specifications: { schemaVersion: 1, axes: 3 },
-              status: "ACTIVE",
-              createdAt: "2026-11-28T10:00:00.000Z",
+              specIncomplete: false,
+              archivedAt: null,
+              createdAt: "2026-12-04T10:00:00.000Z",
             },
           ],
           pagination: { page: 1, limit: 20, totalItems: 1, totalPages: 1 },
@@ -558,9 +574,9 @@ describe("API client & mappers", () => {
           success: true,
           data: {
             id: "mch-1",
-            machineCode: "MCH-000001",
-            machineName: "VMC Machine 01",
-            status: "ACTIVE",
+            machineCode: "MCH-00001",
+            machineName: "VMC-01 (Haas VF-2SS)",
+            operationalStatus: "ACTIVE",
           },
         }),
       )
@@ -569,9 +585,9 @@ describe("API client & mappers", () => {
           success: true,
           data: {
             id: "mch-1",
-            machineCode: "MCH-000001",
-            machineName: "VMC Machine 01",
-            status: "UNDER_MAINTENANCE",
+            machineCode: "MCH-00001",
+            machineName: "VMC-01 (Haas VF-2SS)",
+            operationalStatus: "MAINTENANCE",
           },
         }),
       )
@@ -584,11 +600,11 @@ describe("API client & mappers", () => {
               companyId: "comp-1",
               machineId: "mch-1",
               previousStatus: "ACTIVE",
-              newStatus: "UNDER_MAINTENANCE",
+              newStatus: "MAINTENANCE",
               reason: "Spindle check",
               notes: null,
               changedById: "u-1",
-              changedAt: "2026-11-28T10:05:00.000Z",
+              changedAt: "2026-12-04T10:05:00.000Z",
             },
           ],
           pagination: { page: 1, limit: 20, totalItems: 1, totalPages: 1 },
@@ -620,7 +636,7 @@ describe("API client & mappers", () => {
       .mockResolvedValueOnce(
         jsonResponse({
           success: true,
-          data: { id: "mch-1", status: "ACTIVE" },
+          data: { id: "mch-1", operationalStatus: "ACTIVE" },
         }),
       )
       .mockResolvedValueOnce(
@@ -634,14 +650,17 @@ describe("API client & mappers", () => {
     const list = await machinesApi.list({
       page: 1,
       limit: 20,
-      machineType: "VMC",
-      status: "ACTIVE",
+      machineSubtype: "VMC",
+      operationalStatus: "ACTIVE",
+      axesConfiguration: "THREE_AXIS",
+      spindleTaper: "BT40",
+      controllerBrand: "HAAS",
       sortBy: "machineCode",
       sortOrder: "asc",
     });
     const detail = await machinesApi.getById("mch-1");
     const statusRes = await machinesApi.updateStatus("mch-1", {
-      status: "UNDER_MAINTENANCE",
+      operationalStatus: "MAINTENANCE",
       reason: "Spindle check",
     });
     const history = await machinesApi.listStatusHistory("mch-1", { sortOrder: "desc" });
@@ -656,16 +675,16 @@ describe("API client & mappers", () => {
     const restored = await machinesApi.restore("mch-1");
     await machinesApi.archive("mch-1");
 
-    expect(list.items[0]?.machineCode).toBe("MCH-000001");
+    expect(list.items[0]?.machineCode).toBe("MCH-00001");
     expect(detail.id).toBe("mch-1");
-    expect(statusRes.status).toBe("UNDER_MAINTENANCE");
+    expect(statusRes.operationalStatus).toBe("MAINTENANCE");
     expect(history.items).toHaveLength(1);
     expect(maint.id).toBe("maint-1");
     expect(updatedMaint.status).toBe("COMPLETED");
-    expect(restored.status).toBe("ACTIVE");
+    expect(restored.operationalStatus).toBe("ACTIVE");
 
     expect(fetchMock.mock.calls[0]?.[0]).toBe(
-      `${API_BASE_URL}/machines?page=1&limit=20&machineType=VMC&status=ACTIVE&sortBy=machineCode&sortOrder=asc`,
+      `${API_BASE_URL}/machines?page=1&limit=20&machineSubtype=VMC&operationalStatus=ACTIVE&axesConfiguration=THREE_AXIS&spindleTaper=BT40&controllerBrand=HAAS&sortBy=machineCode&sortOrder=asc`,
     );
     expect(fetchMock.mock.calls[2]?.[0]).toBe(`${API_BASE_URL}/machines/mch-1/status`);
     expect((fetchMock.mock.calls[2]?.[1] as RequestInit).method).toBe("PATCH");
@@ -682,108 +701,304 @@ describe("API client & mappers", () => {
     expect((fetchMock.mock.calls[7]?.[1] as RequestInit).method).toBe("DELETE");
   });
 
-    it("handles physical tool CRUD, life accounting, condition/status, resharpening, and history endpoints", async () => {
-      setAccessToken("erp-jwt");
-      const fetchMock = vi
-        .fn()
-        .mockResolvedValueOnce(
-          jsonResponse({
-            success: true,
-            data: [
-              {
-                id: "tool-1",
-                toolCode: "TOOL-000001",
-                toolName: "10 mm End Mill",
-                serialNumber: "EM-001",
-                subType: "END_MILL",
-                d1Mm: "10.000",
-                remainingLifeHours: "100.00",
-                lifeStatus: "HEALTHY",
-                toolCondition: "NEW",
-                status: "AVAILABLE",
-                createdAt: "2026-11-28T10:00:00.000Z",
-              },
-            ],
-            pagination: { page: 1, limit: 20, totalItems: 1, totalPages: 1 },
-          }),
-        )
-        .mockResolvedValueOnce(
-          jsonResponse({
-            success: true,
-            data: {
-              id: "tool-2",
-              toolCode: "TOOL-000002",
+  it("handles physical tool CRUD, life accounting, condition/status, resharpening, and history endpoints", async () => {
+    setAccessToken("erp-jwt");
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse({
+          success: true,
+          data: [
+            {
+              id: "tool-1",
+              toolCode: "TOOL-000001",
               toolName: "10 mm End Mill",
+              serialNumber: "EM-001",
               subType: "END_MILL",
-              status: "AVAILABLE",
+              d1Mm: "10.000",
               remainingLifeHours: "100.00",
+              lifeStatus: "HEALTHY",
+              toolCondition: "NEW",
+              status: "AVAILABLE",
+              createdAt: "2026-11-28T10:00:00.000Z",
             },
-          }),
-        )
-        .mockResolvedValueOnce(
-          jsonResponse({
-            success: true,
-            data: {
-              tool: { id: "tool-2", remainingLifeHours: "97.50", lifeStatus: "HEALTHY" },
-              historyEntry: { id: "hist-1", eventType: "CONSUMPTION", actualUsageHours: "2.50" },
-            },
-          }),
-        )
-        .mockResolvedValueOnce(
-          jsonResponse({
-            success: true,
-            data: {
-              tool: { id: "tool-2", toolCondition: "RESHARPENED", remainingLifeHours: "99.50" },
-              historyEntry: { id: "hist-2", eventType: "RESHARPENING" },
-            },
-          }),
-        )
-        .mockResolvedValueOnce(
-          jsonResponse({
-            success: true,
-            data: [{ id: "hist-2", eventType: "RESHARPENING", remarks: "Regrind" }],
-            pagination: { page: 1, limit: 20, totalItems: 1, totalPages: 1 },
-          }),
-        );
-      globalThis.fetch = fetchMock;
-
-        const listRes = await toolsApi.list({
-          page: 1,
-          limit: 20,
-          subType: "END_MILL",
-          lifeStatus: "LOW",
-        });
-          const created = await toolsApi.create({
+          ],
+          pagination: { page: 1, limit: 20, totalItems: 1, totalPages: 1 },
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          success: true,
+          data: {
+            id: "tool-2",
+            toolCode: "TOOL-000002",
             toolName: "10 mm End Mill",
             subType: "END_MILL",
+            status: "AVAILABLE",
             remainingLifeHours: "100.00",
-            toolCondition: "NEW",
-          });
-            const consumed = await toolsApi.consumeLife("tool-2", {
-              actualUsageHours: "2.50",
-              remarks: "Trial cut",
-            });
-            const resharpened = await toolsApi.createResharpening("tool-2", {
-              serviceDate: "2026-11-28",
-              lifeRestoredHours: "2.00",
-              remarks: "Regrind",
-            });
-            const history = await toolsApi.listHistory("tool-2", { sortOrder: "desc" });
-
-      expect(listRes.items[0]?.toolCode).toBe("TOOL-000001");
-      expect(created.toolCode).toBe("TOOL-000002");
-      expect(consumed.tool.remainingLifeHours).toBe("97.50");
-      expect(resharpened.tool.toolCondition).toBe("RESHARPENED");
-      expect(history.items).toHaveLength(1);
-
-      expect(fetchMock.mock.calls[0]?.[0]).toBe(
-        `${API_BASE_URL}/tools?page=1&limit=20&subType=END_MILL&lifeStatus=LOW`,
+          },
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          success: true,
+          data: {
+            tool: { id: "tool-2", remainingLifeHours: "97.50", lifeStatus: "HEALTHY" },
+            historyEntry: { id: "hist-1", eventType: "CONSUMPTION", actualUsageHours: "2.50" },
+          },
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          success: true,
+          data: {
+            tool: { id: "tool-2", toolCondition: "RESHARPENED", remainingLifeHours: "99.50" },
+            historyEntry: { id: "hist-2", eventType: "RESHARPENING" },
+          },
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          success: true,
+          data: [{ id: "hist-2", eventType: "RESHARPENING", remarks: "Regrind" }],
+          pagination: { page: 1, limit: 20, totalItems: 1, totalPages: 1 },
+        }),
       );
-      expect(fetchMock.mock.calls[1]?.[0]).toBe(`${API_BASE_URL}/tools`);
-      expect((fetchMock.mock.calls[1]?.[1] as RequestInit).method).toBe("POST");
-      expect(fetchMock.mock.calls[2]?.[0]).toBe(`${API_BASE_URL}/tools/tool-2/life/consume`);
-      expect(fetchMock.mock.calls[3]?.[0]).toBe(`${API_BASE_URL}/tools/tool-2/resharpening`);
-      expect(fetchMock.mock.calls[4]?.[0]).toBe(`${API_BASE_URL}/tools/tool-2/history?sortOrder=desc`);
+    globalThis.fetch = fetchMock;
+
+    const listRes = await toolsApi.list({
+      page: 1,
+      limit: 20,
+      subType: "END_MILL",
+      lifeStatus: "LOW",
     });
+    const created = await toolsApi.create({
+      toolName: "10 mm End Mill",
+      subType: "END_MILL",
+      remainingLifeHours: "100.00",
+      toolCondition: "NEW",
+    });
+    const consumed = await toolsApi.consumeLife("tool-2", {
+      actualUsageHours: "2.50",
+      remarks: "Trial cut",
+    });
+    const resharpened = await toolsApi.createResharpening("tool-2", {
+      serviceDate: "2026-11-28",
+      lifeRestoredHours: "2.00",
+      remarks: "Regrind",
+    });
+    const history = await toolsApi.listHistory("tool-2", { sortOrder: "desc" });
+
+    expect(listRes.items[0]?.toolCode).toBe("TOOL-000001");
+    expect(created.toolCode).toBe("TOOL-000002");
+    expect(consumed.tool.remainingLifeHours).toBe("97.50");
+    expect(resharpened.tool.toolCondition).toBe("RESHARPENED");
+    expect(history.items).toHaveLength(1);
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      `${API_BASE_URL}/tools?page=1&limit=20&subType=END_MILL&lifeStatus=LOW`,
+    );
+    expect(fetchMock.mock.calls[1]?.[0]).toBe(`${API_BASE_URL}/tools`);
+    expect((fetchMock.mock.calls[1]?.[1] as RequestInit).method).toBe("POST");
+    expect(fetchMock.mock.calls[2]?.[0]).toBe(`${API_BASE_URL}/tools/tool-2/life/consume`);
+    expect(fetchMock.mock.calls[3]?.[0]).toBe(`${API_BASE_URL}/tools/tool-2/resharpening`);
+    expect(fetchMock.mock.calls[4]?.[0]).toBe(`${API_BASE_URL}/tools/tool-2/history?sortOrder=desc`);
   });
+
+  it("handles work orders, summary, parts, release, and cancellation endpoints", async () => {
+    setAccessToken("erp-jwt");
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse({
+          success: true,
+          data: {
+            total: 2,
+            byStatus: { draft: 1, released: 1, cancelled: 0 },
+            byPriority: { strict: 1, flexible: 1, urgent: 0 },
+            overdueCount: 0,
+          },
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          success: true,
+          data: {
+            id: "wo-1",
+            workOrderNumber: "WO-000001",
+            status: "DRAFT",
+            parts: [],
+          },
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          success: true,
+          data: {
+            id: "part-1",
+            positionNumber: 1,
+            partNumber: "BRK-101",
+            requiredQuantity: "10",
+            unitOfMeasure: "NOS",
+            priority: "STRICT",
+            dueDate: "2026-12-20",
+          },
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          success: true,
+          data: {
+            id: "wo-1",
+            workOrderNumber: "WO-000001",
+            status: "RELEASED",
+          },
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          success: true,
+          data: {
+            id: "wo-1",
+            workOrderNumber: "WO-000001",
+            status: "CANCELLED",
+            cancellationReason: "Customer PO cancelled",
+          },
+        }),
+      );
+    globalThis.fetch = fetchMock;
+
+    const summary = await workOrdersApi.summary();
+    const created = await workOrdersApi.create({
+      customerId: "cust-1",
+      dueDate: "2026-12-20",
+    });
+    const addedPart = await workOrdersApi.addPart("wo-1", {
+      partNumber: "BRK-101",
+      material: "SS316L",
+      requiredQuantity: "10",
+      unitOfMeasure: "NOS",
+      priority: "STRICT",
+      dueDate: "2026-12-20",
+    });
+    const released = await workOrdersApi.release("wo-1", { notes: "Go" });
+    const cancelled = await workOrdersApi.cancel("wo-1", {
+      cancellationReason: "Customer PO cancelled",
+    });
+
+    expect(summary.total).toBe(2);
+    expect(created.workOrderNumber).toBe("WO-000001");
+    expect(addedPart.positionNumber).toBe(1);
+    expect(released.status).toBe("RELEASED");
+    expect(cancelled.status).toBe("CANCELLED");
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(`${API_BASE_URL}/work-orders/summary`);
+    expect(fetchMock.mock.calls[1]?.[0]).toBe(`${API_BASE_URL}/work-orders`);
+    expect(fetchMock.mock.calls[2]?.[0]).toBe(`${API_BASE_URL}/work-orders/wo-1/parts`);
+    expect(fetchMock.mock.calls[3]?.[0]).toBe(`${API_BASE_URL}/work-orders/wo-1/release`);
+    expect(fetchMock.mock.calls[4]?.[0]).toBe(`${API_BASE_URL}/work-orders/wo-1/cancel`);
+  });
+
+  it("handles machine-attributes CRUD, status toggle, and reorder endpoints", async () => {
+    setAccessToken("erp-jwt");
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ success: true, data: [] }))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          success: true,
+          data: { id: "attr-1", key: "pallet_changer", label: "Pallet Changer", isActive: true },
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          success: true,
+          data: { id: "attr-1", key: "pallet_changer", label: "Pallet Changer", isActive: false },
+        }),
+      )
+      .mockResolvedValueOnce(jsonResponse({ success: true, data: [] }));
+    globalThis.fetch = fetchMock;
+
+    await machineAttributesApi.list({ includeInactive: true, isFilterable: true });
+    await machineAttributesApi.create({
+      label: "Pallet Changer",
+      key: "pallet_changer",
+      dataType: "BOOLEAN",
+    });
+    await machineAttributesApi.updateStatus("attr-1", { isActive: false });
+    await machineAttributesApi.reorder({ orderedIds: ["attr-1"] });
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      `${API_BASE_URL}/machine-attributes?includeInactive=true&isFilterable=true`,
+    );
+    expect(fetchMock.mock.calls[1]?.[0]).toBe(`${API_BASE_URL}/machine-attributes`);
+    expect((fetchMock.mock.calls[1]?.[1] as RequestInit).method).toBe("POST");
+    expect(fetchMock.mock.calls[2]?.[0]).toBe(`${API_BASE_URL}/machine-attributes/attr-1/status`);
+    expect((fetchMock.mock.calls[2]?.[1] as RequestInit).method).toBe("PATCH");
+    expect(fetchMock.mock.calls[3]?.[0]).toBe(`${API_BASE_URL}/machine-attributes/reorder`);
+    expect((fetchMock.mock.calls[3]?.[1] as RequestInit).method).toBe("PATCH");
+  });
+
+  it("handles POST /machines/filter and machine-filter-sets CRUD endpoints", async () => {
+    setAccessToken("erp-jwt");
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse({
+          success: true,
+          data: [{ id: "mch-1", machineCode: "MCH-00001" }],
+          pagination: { page: 1, limit: 20, totalItems: 1, totalPages: 1 },
+          meta: { appliedFilterSetId: "fs-1", warnings: [] },
+        }),
+      )
+      .mockResolvedValueOnce(jsonResponse({ success: true, data: [{ id: "fs-1", name: "High RPM" }] }))
+      .mockResolvedValueOnce(jsonResponse({ success: true, data: { id: "fs-1", name: "High RPM" } }))
+      .mockResolvedValueOnce(jsonResponse({ success: true, data: { id: "fs-1", name: "Updated RPM" } }))
+      .mockResolvedValueOnce(
+        jsonResponse({ success: true, data: { id: "fs-2", name: "Updated RPM (Copy)" } }),
+      )
+      .mockResolvedValueOnce(jsonResponse({ success: true }));
+    globalThis.fetch = fetchMock;
+
+    const filtered = await machinesApi.filter({
+      page: 1,
+      limit: 20,
+      filter: {
+        logic: "AND",
+        conditions: [{ source: "STANDARD", field: "maxSpindleRpm", operator: "GTE", value: 12000 }],
+      },
+    });
+    const listSets = await machineFilterSetsApi.list();
+    const createdSet = await machineFilterSetsApi.create({
+      name: "High RPM",
+      filterConfig: {
+        logic: "AND",
+        conditions: [{ source: "STANDARD", field: "maxSpindleRpm", operator: "GTE", value: 12000 }],
+      },
+    });
+    const updatedSet = await machineFilterSetsApi.update("fs-1", { name: "Updated RPM" });
+    const duplicatedSet = await machineFilterSetsApi.duplicate("fs-1");
+    await machineFilterSetsApi.remove("fs-2");
+
+    expect(filtered.items[0]?.id).toBe("mch-1");
+    expect(filtered.pagination.totalItems).toBe(1);
+    expect(filtered.appliedFilterSetId).toBe("fs-1");
+    expect(listSets).toHaveLength(1);
+    expect(createdSet.id).toBe("fs-1");
+    expect(updatedSet.name).toBe("Updated RPM");
+    expect(duplicatedSet.id).toBe("fs-2");
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(`${API_BASE_URL}/machines/filter`);
+    expect((fetchMock.mock.calls[0]?.[1] as RequestInit).method).toBe("POST");
+    expect(fetchMock.mock.calls[1]?.[0]).toBe(`${API_BASE_URL}/machine-filter-sets`);
+    expect(fetchMock.mock.calls[2]?.[0]).toBe(`${API_BASE_URL}/machine-filter-sets`);
+    expect((fetchMock.mock.calls[2]?.[1] as RequestInit).method).toBe("POST");
+    expect(fetchMock.mock.calls[3]?.[0]).toBe(`${API_BASE_URL}/machine-filter-sets/fs-1`);
+    expect((fetchMock.mock.calls[3]?.[1] as RequestInit).method).toBe("PATCH");
+    expect(fetchMock.mock.calls[4]?.[0]).toBe(`${API_BASE_URL}/machine-filter-sets/fs-1/duplicate`);
+    expect((fetchMock.mock.calls[4]?.[1] as RequestInit).method).toBe("POST");
+    expect(fetchMock.mock.calls[5]?.[0]).toBe(`${API_BASE_URL}/machine-filter-sets/fs-2`);
+    expect((fetchMock.mock.calls[5]?.[1] as RequestInit).method).toBe("DELETE");
+  });
+});
 

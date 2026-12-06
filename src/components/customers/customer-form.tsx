@@ -1,10 +1,20 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Copy } from "lucide-react";
-import { z } from "zod";
+import { CheckCircle2, Copy, Info, Search } from "lucide-react";
 
 import { FormSection } from "@/components/common/page-header";
+import { StatusBadge } from "@/components/common/status-badge";
+import {
+  applyGstCacheToCustomerForm,
+  CUSTOMER_KNOWN_FIELD_PATHS,
+  customerFormSchema,
+  getDefaultValues,
+  GSTIN_REGEX,
+  type AddressFormValues,
+  type CustomerFormValues,
+} from "@/components/customers/customer-form.utils";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Form,
@@ -24,252 +34,13 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { useGstLookupMutation } from "@/hooks/use-erp-queries";
 import { ApiError } from "@/lib/api-client";
 import type {
-  CreateCustomerRequest,
-  CustomerAddressDto,
-  CustomerAddressInput,
   CustomerDetailDto,
-  UpdateCustomerRequest,
+  GstSource,
+  GstVerificationStatus,
 } from "@/types/api";
-
-const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
-const PAN_REGEX = /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/;
-const PHONE_REGEX = /^[+0-9()\s-]{5,30}$/;
-
-const optionalText = (max: number, label: string) =>
-  z.string().trim().max(max, `${label} must be at most ${max} characters`);
-
-const addressSchema = z.object({
-  addressLine1: optionalText(200, "Address line 1"),
-  addressLine2: optionalText(200, "Address line 2"),
-  city: optionalText(100, "City"),
-  district: optionalText(100, "District"),
-  state: optionalText(100, "State"),
-  stateCode: optionalText(10, "State code"),
-  postalCode: optionalText(20, "Postal code"),
-  country: optionalText(80, "Country"),
-});
-
-const customerFormSchema = z.object({
-  customerName: z
-    .string()
-    .trim()
-    .min(1, "Customer name is required")
-    .max(150, "Customer name must be at most 150 characters"),
-  customerType: z.enum(["COMPANY", "INDIVIDUAL"]),
-  displayName: optionalText(150, "Display name"),
-  contactPerson: optionalText(120, "Contact person"),
-  email: z
-    .string()
-    .trim()
-    .max(254, "Email must be at most 254 characters")
-    .refine((value) => value === "" || z.string().email().safeParse(value).success, {
-      message: "Enter a valid email address",
-    }),
-  phone: z
-    .string()
-    .trim()
-    .refine((value) => value === "" || PHONE_REGEX.test(value), {
-      message: "Phone must be 5–30 characters using digits, spaces, +, -, or ()",
-    }),
-  alternatePhone: z
-    .string()
-    .trim()
-    .refine((value) => value === "" || PHONE_REGEX.test(value), {
-      message: "Alternate phone must be 5–30 characters using digits, spaces, +, -, or ()",
-    }),
-  website: z
-    .string()
-    .trim()
-    .max(255, "Website must be at most 255 characters")
-    .refine(
-      (value) => value === "" || /^https?:\/\/.+/i.test(value),
-      "Website must start with http:// or https://",
-    ),
-  gstin: z
-    .string()
-    .trim()
-    .transform((value) => value.toUpperCase())
-    .refine((value) => value === "" || GSTIN_REGEX.test(value), {
-      message: "GSTIN must be a valid 15-character uppercase GSTIN",
-    }),
-  pan: z
-    .string()
-    .trim()
-    .transform((value) => value.toUpperCase())
-    .refine((value) => value === "" || PAN_REGEX.test(value), {
-      message: "PAN must match 5 letters, 4 digits, 1 letter (e.g. AABCA1234F)",
-    }),
-  billingAddress: addressSchema,
-  shippingAddress: addressSchema,
-  notes: optionalText(2000, "Notes"),
-  status: z.enum(["ACTIVE", "INACTIVE"]),
-});
-
-export type CustomerFormValues = z.infer<typeof customerFormSchema>;
-
-type AddressFormValues = CustomerFormValues["billingAddress"];
-
-const EMPTY_ADDRESS: AddressFormValues = {
-  addressLine1: "",
-  addressLine2: "",
-  city: "",
-  district: "",
-  state: "",
-  stateCode: "",
-  postalCode: "",
-  country: "",
-};
-
-function mapAddressToForm(address?: CustomerAddressDto | null): AddressFormValues {
-  if (!address) return { ...EMPTY_ADDRESS };
-  return {
-    addressLine1: address.addressLine1 ?? "",
-    addressLine2: address.addressLine2 ?? "",
-    city: address.city ?? "",
-    district: address.district ?? "",
-    state: address.state ?? "",
-    stateCode: address.stateCode ?? "",
-    postalCode: address.postalCode ?? "",
-    country: address.country ?? "",
-  };
-}
-
-function getDefaultValues(customer?: CustomerDetailDto | null): CustomerFormValues {
-  return {
-    customerName: customer?.customerName ?? "",
-    customerType: customer?.customerType ?? "COMPANY",
-    displayName: customer?.displayName ?? "",
-    contactPerson: customer?.contactPerson ?? "",
-    email: customer?.email ?? "",
-    phone: customer?.phone ?? "",
-    alternatePhone: customer?.alternatePhone ?? "",
-    website: customer?.website ?? "",
-    gstin: customer?.gstin ?? "",
-    pan: customer?.pan ?? "",
-    billingAddress: mapAddressToForm(customer?.billingAddress),
-    shippingAddress: mapAddressToForm(customer?.shippingAddress),
-    notes: customer?.notes ?? "",
-    status: customer?.status ?? "ACTIVE",
-  };
-}
-
-function toNullable(value: string): string | null {
-  const trimmed = value.trim();
-  return trimmed === "" ? null : trimmed;
-}
-
-function hasAnyAddressValue(address: AddressFormValues): boolean {
-  return Object.values(address).some((value) => value.trim() !== "");
-}
-
-function hadAnyAddressValue(address?: CustomerAddressDto | null): boolean {
-  if (!address) return false;
-  return Object.values(address).some((value) => value !== null && value !== "");
-}
-
-function toAddressPayload(
-  address: AddressFormValues,
-  includeEmptyAsNull: boolean,
-): CustomerAddressInput {
-  const result: CustomerAddressInput = {};
-  const keys: Array<keyof AddressFormValues> = [
-    "addressLine1",
-    "addressLine2",
-    "city",
-    "district",
-    "state",
-    "stateCode",
-    "postalCode",
-    "country",
-  ];
-
-  for (const key of keys) {
-    const trimmed = address[key].trim();
-    if (trimmed !== "") {
-      result[key] = trimmed;
-    } else if (includeEmptyAsNull) {
-      result[key] = null;
-    }
-  }
-  return result;
-}
-
-export function buildCreateCustomerPayload(values: CustomerFormValues): CreateCustomerRequest {
-  const payload: CreateCustomerRequest = {
-    customerName: values.customerName.trim(),
-    customerType: values.customerType,
-  };
-
-  if (values.displayName.trim()) payload.displayName = values.displayName.trim();
-  if (values.contactPerson.trim()) payload.contactPerson = values.contactPerson.trim();
-  if (values.email.trim()) payload.email = values.email.trim();
-  if (values.phone.trim()) payload.phone = values.phone.trim();
-  if (values.alternatePhone.trim()) payload.alternatePhone = values.alternatePhone.trim();
-  if (values.website.trim()) payload.website = values.website.trim();
-  if (values.gstin.trim()) payload.gstin = values.gstin.trim().toUpperCase();
-  if (values.pan.trim()) payload.pan = values.pan.trim().toUpperCase();
-  if (values.notes.trim()) payload.notes = values.notes.trim();
-
-  if (hasAnyAddressValue(values.billingAddress)) {
-    payload.billingAddress = toAddressPayload(values.billingAddress, false);
-  }
-  if (hasAnyAddressValue(values.shippingAddress)) {
-    payload.shippingAddress = toAddressPayload(values.shippingAddress, false);
-  }
-
-  return payload;
-}
-
-export function buildUpdateCustomerPayload(
-  values: CustomerFormValues,
-  existing?: CustomerDetailDto | null,
-): UpdateCustomerRequest {
-  const payload: UpdateCustomerRequest = {
-    customerName: values.customerName.trim(),
-    customerType: values.customerType,
-    displayName: toNullable(values.displayName),
-    contactPerson: toNullable(values.contactPerson),
-    email: toNullable(values.email),
-    phone: toNullable(values.phone),
-    alternatePhone: toNullable(values.alternatePhone),
-    website: toNullable(values.website),
-    gstin: toNullable(values.gstin.toUpperCase()),
-    pan: toNullable(values.pan.toUpperCase()),
-    notes: toNullable(values.notes),
-    status: values.status,
-  };
-
-  if (hasAnyAddressValue(values.billingAddress)) {
-    payload.billingAddress = toAddressPayload(values.billingAddress, true);
-  } else if (hadAnyAddressValue(existing?.billingAddress)) {
-    payload.billingAddress = null;
-  }
-
-  if (hasAnyAddressValue(values.shippingAddress)) {
-    payload.shippingAddress = toAddressPayload(values.shippingAddress, true);
-  } else if (hadAnyAddressValue(existing?.shippingAddress)) {
-    payload.shippingAddress = null;
-  }
-
-  return payload;
-}
-
-const KNOWN_FIELD_PATHS = new Set<keyof CustomerFormValues>([
-  "customerName",
-  "customerType",
-  "displayName",
-  "contactPerson",
-  "email",
-  "phone",
-  "alternatePhone",
-  "website",
-  "gstin",
-  "pan",
-  "notes",
-  "status",
-]);
 
 interface CustomerFormProps {
   mode: "create" | "edit";
@@ -280,6 +51,16 @@ interface CustomerFormProps {
   onSubmit: (values: CustomerFormValues) => Promise<void>;
 }
 
+type GstLookupUiState =
+  | { kind: "idle" }
+  | {
+    kind: "found";
+    gstin: string;
+    source: GstSource;
+    verificationStatus: GstVerificationStatus;
+  }
+  | { kind: "not-found"; gstin: string; message: string };
+
 export function CustomerForm({
   mode,
   initialCustomer,
@@ -288,6 +69,9 @@ export function CustomerForm({
   onCancel,
   onSubmit,
 }: CustomerFormProps) {
+  const gstLookup = useGstLookupMutation();
+  const [lookupState, setLookupState] = useState<GstLookupUiState>({ kind: "idle" });
+
   const form = useForm<CustomerFormValues>({
     resolver: zodResolver(customerFormSchema),
     defaultValues: getDefaultValues(initialCustomer),
@@ -296,8 +80,55 @@ export function CustomerForm({
   useEffect(() => {
     if (initialCustomer) {
       form.reset(getDefaultValues(initialCustomer));
+      setLookupState({ kind: "idle" });
     }
   }, [initialCustomer, form]);
+
+  async function handleGstinLookup() {
+    const raw = form.getValues("gstin") ?? "";
+    const normalized = raw.trim().replace(/\s+/g, "").toUpperCase();
+    form.setValue("gstin", normalized, { shouldDirty: true });
+
+    if (!GSTIN_REGEX.test(normalized)) {
+      form.setError("gstin", {
+        message: "Enter a valid 15-character uppercase GSTIN before searching.",
+      });
+      setLookupState({ kind: "idle" });
+      return;
+    }
+
+    form.clearErrors("gstin");
+    try {
+      const result = await gstLookup.mutateAsync(normalized);
+      if (result.found && result.record) {
+        const nextValues = applyGstCacheToCustomerForm(result.record, form.getValues());
+        form.reset(nextValues, { keepDefaultValues: true });
+        setLookupState({
+          kind: "found",
+          gstin: result.normalizedGstin,
+          source: result.record.source,
+          verificationStatus: result.record.verificationStatus,
+        });
+      } else {
+        // Fill PAN (chars 3-12) and State Code (first 2 digits) helpers cleanly if blank
+        if (!form.getValues("pan")) {
+          form.setValue("pan", normalized.slice(2, 12), { shouldDirty: true });
+        }
+        if (!form.getValues("billingAddress.stateCode")) {
+          form.setValue("billingAddress.stateCode", normalized.slice(0, 2), { shouldDirty: true });
+        }
+        setLookupState({
+          kind: "not-found",
+          gstin: result.normalizedGstin,
+          message: result.message,
+        });
+      }
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : "GSTIN lookup failed.";
+      form.setError("gstin", { message: msg });
+      setLookupState({ kind: "idle" });
+    }
+  }
 
   async function handleSubmit(values: CustomerFormValues) {
     try {
@@ -309,7 +140,7 @@ export function CustomerForm({
           const message = detail.message;
           if (!message) continue;
 
-          if (KNOWN_FIELD_PATHS.has(field as keyof CustomerFormValues)) {
+          if (CUSTOMER_KNOWN_FIELD_PATHS.has(field as keyof CustomerFormValues)) {
             form.setError(field as keyof CustomerFormValues, { message });
           } else if (field.startsWith("billingAddress.") || field.startsWith("shippingAddress.")) {
             form.setError(
@@ -332,7 +163,13 @@ export function CustomerForm({
 
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(handleSubmit)} className="divide-y">
+      <form
+        onSubmit={(event) => {
+          event.stopPropagation();
+          void form.handleSubmit(handleSubmit)(event);
+        }}
+        className="divide-y"
+      >
         {form.formState.errors.root?.message && (
           <div className="mb-4 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
             {form.formState.errors.root.message}
@@ -340,9 +177,85 @@ export function CustomerForm({
         )}
 
         <FormSection
-          title="Identity"
-          description="Legal name, customer classification, and display label used across orders and dispatch."
+          title="GSTIN Lookup & Identity"
+          description="Search internal company GST cache first, or enter customer legal details manually (stored as unverified manual cache)."
         >
+          <FormField
+            control={form.control}
+            name="gstin"
+            render={({ field }) => (
+              <FormItem className="sm:col-span-2">
+                <FormLabel>GSTIN</FormLabel>
+                <div className="flex flex-wrap items-center gap-2">
+                  <FormControl>
+                    <Input
+                      className="flex-1 font-mono"
+                      placeholder="29AABCA1234F1Z5"
+                      maxLength={15}
+                      value={field.value}
+                      onChange={(event) => {
+                        field.onChange(event.target.value.toUpperCase());
+                        if (lookupState.kind !== "idle") setLookupState({ kind: "idle" });
+                      }}
+                      onBlur={field.onBlur}
+                      name={field.name}
+                      ref={field.ref}
+                    />
+                  </FormControl>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={gstLookup.isPending}
+                    onClick={() => void handleGstinLookup()}
+                  >
+                    <Search className="mr-1.5 size-4" />
+                    {gstLookup.isPending ? "Searching…" : "Search GSTIN"}
+                  </Button>
+                </div>
+                <FormDescription>
+                  15 characters, unique within your company. Search checks internal cached GST records.
+                </FormDescription>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+
+          {lookupState.kind === "found" && (
+            <div className="sm:col-span-2">
+              <Alert>
+                <CheckCircle2 className="size-4 text-success" />
+                <AlertDescription className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span>
+                    Populated details from internal GST cache for{" "}
+                    <span className="font-mono font-semibold">{lookupState.gstin}</span>. You may
+                    review and edit fields below.
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <StatusBadge status={lookupState.source} />
+                    <StatusBadge
+                      status={
+                        lookupState.verificationStatus === "VERIFIED" ? "APPROVED" : "PENDING"
+                      }
+                    />
+                    <span className="font-medium">{lookupState.verificationStatus}</span>
+                  </span>
+                </AlertDescription>
+              </Alert>
+            </div>
+          )}
+
+          {lookupState.kind === "not-found" && (
+            <div className="sm:col-span-2">
+              <Alert>
+                <Info className="size-4" />
+                <AlertDescription className="text-xs">
+                  {lookupState.message} Saved entries are stored internally as{" "}
+                  <span className="font-semibold">MANUAL / UNVERIFIED</span>.
+                </AlertDescription>
+              </Alert>
+            </div>
+          )}
+
           <FormField
             control={form.control}
             name="customerName"
@@ -352,6 +265,21 @@ export function CustomerForm({
                 <FormControl>
                   <Input placeholder="Apex Aerospace Components Pvt Ltd" {...field} />
                 </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+
+          <FormField
+            control={form.control}
+            name="displayName"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Trade / Display name</FormLabel>
+                <FormControl>
+                  <Input placeholder="Apex Aerospace" {...field} />
+                </FormControl>
+                <FormDescription>Optional short or trade name shown in lists.</FormDescription>
                 <FormMessage />
               </FormItem>
             )}
@@ -381,14 +309,22 @@ export function CustomerForm({
 
           <FormField
             control={form.control}
-            name="displayName"
+            name="pan"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Display name</FormLabel>
+                <FormLabel>PAN</FormLabel>
                 <FormControl>
-                  <Input placeholder="Apex Aerospace" {...field} />
+                  <Input
+                    placeholder="AABCA1234F"
+                    maxLength={10}
+                    value={field.value}
+                    onChange={(event) => field.onChange(event.target.value.toUpperCase())}
+                    onBlur={field.onBlur}
+                    name={field.name}
+                    ref={field.ref}
+                  />
                 </FormControl>
-                <FormDescription>Optional short name shown in lists.</FormDescription>
+                <FormDescription>10 characters (e.g. AABCA1234F).</FormDescription>
                 <FormMessage />
               </FormItem>
             )}
@@ -487,56 +423,6 @@ export function CustomerForm({
                 <FormLabel>Website</FormLabel>
                 <FormControl>
                   <Input placeholder="https://example.com" {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-        </FormSection>
-
-        <FormSection
-          title="Tax registration"
-          description="GSTIN and PAN identifiers used on invoices and e-way bills."
-        >
-          <FormField
-            control={form.control}
-            name="gstin"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>GSTIN</FormLabel>
-                <FormControl>
-                  <Input
-                    placeholder="29AABCA1234F1Z5"
-                    maxLength={15}
-                    value={field.value}
-                    onChange={(event) => field.onChange(event.target.value.toUpperCase())}
-                    onBlur={field.onBlur}
-                    name={field.name}
-                    ref={field.ref}
-                  />
-                </FormControl>
-                <FormDescription>15 characters, unique within your company.</FormDescription>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-
-          <FormField
-            control={form.control}
-            name="pan"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>PAN</FormLabel>
-                <FormControl>
-                  <Input
-                    placeholder="AABCA1234F"
-                    maxLength={10}
-                    value={field.value}
-                    onChange={(event) => field.onChange(event.target.value.toUpperCase())}
-                    onBlur={field.onBlur}
-                    name={field.name}
-                    ref={field.ref}
-                  />
                 </FormControl>
                 <FormMessage />
               </FormItem>

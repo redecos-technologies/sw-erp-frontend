@@ -483,41 +483,53 @@ export interface UpdateCustomerRequest extends Partial<CreateCustomerRequest> {
   status?: CustomerStatus | undefined;
 }
 
-export type MachineType =
+export type MachineSubType =
   | "VMC"
   | "HMC"
-  | "CNC_MILLING"
-  | "CNC_LATHE"
-  | "WIRE_EDM"
-  | "EDM"
-  | "SURFACE_GRINDING"
-  | "CYLINDRICAL_GRINDING"
-  | "DRILLING"
-  | "BORING"
-  | "LASER_CUTTING"
-  | "OTHER";
+  | "FIVE_AXIS_MACHINING_CENTER"
+  | "GANTRY_DOUBLE_COLUMN";
 
-export type MachineCategory =
-  | "MILLING"
-  | "TURNING"
-  | "EDM"
-  | "GRINDING"
-  | "DRILLING"
-  | "BORING"
-  | "FABRICATION"
-  | "OTHER";
+export type MachineOperationalStatus = "ACTIVE" | "MAINTENANCE" | "BREAKDOWN";
 
-export type MachineStatus =
-  | "ACTIVE"
-  | "INACTIVE"
-  | "UNDER_MAINTENANCE"
-  | "BREAKDOWN"
-  | "DECOMMISSIONED";
+export type MachineAxesConfiguration =
+  | "THREE_AXIS"
+  | "THREE_PLUS_ONE"
+  | "FIVE_AXIS_SIMULTANEOUS";
+
+export type MachineSpindleTaper =
+  | "BT30"
+  | "BT40"
+  | "BT50"
+  | "HSK_A63"
+  | "HSK_A100"
+  | "HSK_E40"
+  | "CAT40"
+  | "ISO30";
+
+export type MachineCoolantType =
+  | "FLOOD"
+  | "THROUGH_SPINDLE_TSC"
+  | "AIR_BLAST"
+  | "MQL_MIST";
+
+export type MachineControllerBrand =
+  | "FANUC"
+  | "SIEMENS"
+  | "MITSUBISHI"
+  | "HAAS"
+  | "HEIDENHAIN"
+  | "BROTHER"
+  | "OTHER";
 
 export type MachineSortField =
   | "machineCode"
   | "machineName"
-  | "machineType"
+  | "machineSubtype"
+  | "axesConfiguration"
+  | "maxSpindleRpm"
+  | "spindlePowerKw"
+  | "hourlyRate"
+  | "operationalStatus"
   | "createdAt"
   | "updatedAt";
 
@@ -529,27 +541,6 @@ export type MaintenanceType =
   | "OTHER";
 
 export type MaintenanceStatus = "OPEN" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
-
-export interface MachineSpecificationsDto {
-  schemaVersion: number;
-  axes?: number | null | undefined;
-  xTravelMm?: number | null | undefined;
-  yTravelMm?: number | null | undefined;
-  zTravelMm?: number | null | undefined;
-  spindleMaxRpm?: number | null | undefined;
-  tableSizeMm?: string | null | undefined;
-  maxWorkpieceWeightKg?: number | null | undefined;
-  controllerBrand?: string | null | undefined;
-  controllerModel?: string | null | undefined;
-  toolMagazineCapacity?: number | null | undefined;
-  chuckSizeMm?: number | null | undefined;
-  swingDiameterMm?: number | null | undefined;
-  maxTurningLengthMm?: number | null | undefined;
-  wireDiameterMm?: number | null | undefined;
-  powerRatingKw?: number | null | undefined;
-  coolantType?: string | null | undefined;
-  notes?: string | null | undefined;
-}
 
 export interface MachineMaintenanceSummaryDto {
   totalRecords: number;
@@ -563,14 +554,30 @@ export interface MachineListItemDto {
   id: string;
   machineCode: string;
   machineName: string;
-  machineType: MachineType;
-  machineCategory: MachineCategory | null;
+  machineSubtype: MachineSubType | null;
   manufacturer: string | null;
   model: string | null;
+  shopFloorBay: string | null;
+  operationalStatus: MachineOperationalStatus;
+  axesConfiguration: MachineAxesConfiguration | null;
+  xTravelMm: number | null;
+  yTravelMm: number | null;
+  zTravelMm: number | null;
+  tableLengthMm: number | null;
+  tableWidthMm: number | null;
+  maxWorkpieceWeightKg: number | null;
+  maxSpindleRpm: number | null;
+  spindlePowerKw: string | null;
+  spindleTaper: MachineSpindleTaper | null;
+  atcCapacity: number | null;
+  coolantTypes: MachineCoolantType[];
+  controllerBrand: MachineControllerBrand | null;
+  controllerModel: string | null;
+  hourlyRate: string | null;
   serialNumber: string | null;
-  locationName: string | null;
-  specifications: MachineSpecificationsDto | null;
-  status: MachineStatus;
+  customAttributes: Record<string, unknown>;
+  specIncomplete: boolean;
+  archivedAt: string | null;
   createdAt: string;
 }
 
@@ -579,24 +586,36 @@ export interface MachineDetailDto {
   companyId: string;
   machineCode: string;
   machineName: string;
-  machineType: MachineType;
-  machineCategory: MachineCategory | null;
+  machineSubtype: MachineSubType | null;
   manufacturer: string | null;
   model: string | null;
+  shopFloorBay: string | null;
+  operationalStatus: MachineOperationalStatus;
+  axesConfiguration: MachineAxesConfiguration | null;
+  xTravelMm: number | null;
+  yTravelMm: number | null;
+  zTravelMm: number | null;
+  tableLengthMm: number | null;
+  tableWidthMm: number | null;
+  maxWorkpieceWeightKg: number | null;
+  maxSpindleRpm: number | null;
+  spindlePowerKw: string | null;
+  spindleTaper: MachineSpindleTaper | null;
+  atcCapacity: number | null;
+  coolantTypes: MachineCoolantType[];
+  controllerBrand: MachineControllerBrand | null;
+  controllerModel: string | null;
+  hourlyRate: string | null;
   serialNumber: string | null;
-  description: string | null;
-  specifications: MachineSpecificationsDto | null;
-  locationName: string | null;
   purchaseDate: string | null;
-  installationDate: string | null;
-  commissioningDate: string | null;
-  warrantyStartDate: string | null;
-  warrantyEndDate: string | null;
-  purchaseReference: string | null;
+  installDate: string | null;
+  warrantyStart: string | null;
+  warrantyEnd: string | null;
   purchaseCost: string | null;
   currencyCode: string | null;
-  status: MachineStatus;
   notes: string | null;
+  customAttributes: Record<string, unknown>;
+  specIncomplete: boolean;
   archivedAt: string | null;
   createdById: string | null;
   updatedById: string | null;
@@ -609,8 +628,8 @@ export interface MachineStatusHistoryDto {
   id: string;
   companyId: string;
   machineId: string;
-  previousStatus: MachineStatus | null;
-  newStatus: MachineStatus;
+  previousStatus: MachineOperationalStatus | null;
+  newStatus: MachineOperationalStatus;
   reason: string | null;
   notes: string | null;
   changedById: string | null;
@@ -659,11 +678,13 @@ export interface ListMachinesQuery {
   page?: number | undefined;
   limit?: number | undefined;
   search?: string | undefined;
-  machineType?: MachineType | undefined;
-  machineCategory?: MachineCategory | undefined;
+  machineSubtype?: MachineSubType | undefined;
+  operationalStatus?: MachineOperationalStatus | "ALL" | undefined;
+  axesConfiguration?: MachineAxesConfiguration | undefined;
   manufacturer?: string | undefined;
-  locationName?: string | undefined;
-  status?: MachineStatus | "ALL" | undefined;
+  shopFloorBay?: string | undefined;
+  spindleTaper?: MachineSpindleTaper | undefined;
+  controllerBrand?: MachineControllerBrand | undefined;
   includeArchived?: boolean | undefined;
   sortBy?: MachineSortField | undefined;
   sortOrder?: "asc" | "desc" | undefined;
@@ -686,30 +707,225 @@ export interface ListMaintenanceQuery {
 }
 
 export interface CreateMachineRequest {
+  machineCode: string;
   machineName: string;
-  machineType: MachineType;
-  machineCategory?: MachineCategory | null | undefined;
+  machineSubtype: MachineSubType;
   manufacturer?: string | null | undefined;
   model?: string | null | undefined;
+  shopFloorBay?: string | null | undefined;
+  operationalStatus?: MachineOperationalStatus | undefined;
+  axesConfiguration: MachineAxesConfiguration;
+  xTravelMm: number;
+  yTravelMm: number;
+  zTravelMm: number;
+  tableLengthMm?: number | null | undefined;
+  tableWidthMm?: number | null | undefined;
+  maxWorkpieceWeightKg: number;
+  maxSpindleRpm: number;
+  spindlePowerKw: string | number;
+  spindleTaper: MachineSpindleTaper;
+  atcCapacity: number;
+  coolantTypes: MachineCoolantType[];
+  controllerBrand?: MachineControllerBrand | null | undefined;
+  controllerModel?: string | null | undefined;
+  hourlyRate: string | number;
   serialNumber?: string | null | undefined;
-  description?: string | null | undefined;
-  specifications?: Partial<MachineSpecificationsDto> | null | undefined;
-  locationName?: string | null | undefined;
   purchaseDate?: string | null | undefined;
-  installationDate?: string | null | undefined;
-  commissioningDate?: string | null | undefined;
-  warrantyStartDate?: string | null | undefined;
-  warrantyEndDate?: string | null | undefined;
-  purchaseReference?: string | null | undefined;
+  installDate?: string | null | undefined;
+  warrantyStart?: string | null | undefined;
+  warrantyEnd?: string | null | undefined;
   purchaseCost?: string | null | undefined;
   currencyCode?: string | null | undefined;
   notes?: string | null | undefined;
+  customAttributes?: Record<string, unknown> | undefined;
 }
 
 export type UpdateMachineRequest = Partial<CreateMachineRequest>;
 
+export type MachineAttributeDataType =
+  | "TEXT"
+  | "NUMBER"
+  | "DECIMAL"
+  | "BOOLEAN"
+  | "DATE"
+  | "SINGLE_SELECT"
+  | "MULTI_SELECT";
+
+export interface MachineAttributeOptionDto {
+  value: string;
+  label: string;
+  isActive: boolean;
+}
+
+export interface MachineAttributeValidationRulesDto {
+  min?: number | null | undefined;
+  max?: number | null | undefined;
+  decimalPrecision?: number | null | undefined;
+  maxLength?: number | null | undefined;
+}
+
+export interface MachineAttributeDefinitionDto {
+  id: string;
+  companyId: string;
+  label: string;
+  key: string;
+  description: string | null;
+  dataType: MachineAttributeDataType;
+  unit: string | null;
+  isRequired: boolean;
+  defaultValue: unknown;
+  options: MachineAttributeOptionDto[] | null;
+  validationRules: MachineAttributeValidationRulesDto | null;
+  isSearchable: boolean;
+  isFilterable: boolean;
+  isVisible: boolean;
+  isActive: boolean;
+  displayOrder: number;
+  usageCount: number;
+  createdById: string | null;
+  updatedById: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ListMachineAttributesQuery {
+  includeInactive?: boolean | undefined;
+  dataType?: MachineAttributeDataType | undefined;
+  isFilterable?: boolean | undefined;
+  isSearchable?: boolean | undefined;
+  isVisible?: boolean | undefined;
+}
+
+export interface CreateMachineAttributeRequest {
+  label: string;
+  key: string;
+  description?: string | null | undefined;
+  dataType: MachineAttributeDataType;
+  unit?: string | null | undefined;
+  isRequired?: boolean | undefined;
+  defaultValue?: unknown;
+  options?: MachineAttributeOptionDto[] | null | undefined;
+  validationRules?: MachineAttributeValidationRulesDto | null | undefined;
+  isSearchable?: boolean | undefined;
+  isFilterable?: boolean | undefined;
+  isVisible?: boolean | undefined;
+  isActive?: boolean | undefined;
+  displayOrder?: number | undefined;
+}
+
+export interface UpdateMachineAttributeRequest {
+  label?: string | undefined;
+  key?: string | undefined;
+  description?: string | null | undefined;
+  dataType?: MachineAttributeDataType | undefined;
+  unit?: string | null | undefined;
+  isRequired?: boolean | undefined;
+  defaultValue?: unknown;
+  options?: MachineAttributeOptionDto[] | null | undefined;
+  validationRules?: MachineAttributeValidationRulesDto | null | undefined;
+  isSearchable?: boolean | undefined;
+  isFilterable?: boolean | undefined;
+  isVisible?: boolean | undefined;
+  displayOrder?: number | undefined;
+}
+
+export interface UpdateMachineAttributeStatusRequest {
+  isActive: boolean;
+}
+
+export interface ReorderMachineAttributesRequest {
+  orderedIds: string[];
+}
+
+export type MachineFilterSource = "STANDARD" | "CUSTOM";
+export type MachineFilterLogic = "AND";
+
+export type MachineFilterOperator =
+  | "EQUALS"
+  | "NOT_EQUALS"
+  | "CONTAINS"
+  | "NOT_CONTAINS"
+  | "STARTS_WITH"
+  | "GT"
+  | "LT"
+  | "GTE"
+  | "LTE"
+  | "BETWEEN"
+  | "IS_TRUE"
+  | "IS_FALSE"
+  | "BEFORE"
+  | "AFTER"
+  | "IS"
+  | "IS_NOT"
+  | "CONTAINS_ANY"
+  | "CONTAINS_ALL";
+
+export interface MachineFilterConditionDto {
+  source: MachineFilterSource;
+  field: string;
+  operator: MachineFilterOperator;
+  value?: unknown;
+}
+
+export interface MachineFilterConfigDto {
+  logic: MachineFilterLogic;
+  conditions: MachineFilterConditionDto[];
+}
+
+export interface MachineFilterWarningDto {
+  field: string;
+  label: string;
+  reason: "INACTIVE_ATTRIBUTE" | "NON_FILTERABLE_ATTRIBUTE" | "MISSING_ATTRIBUTE";
+  message: string;
+}
+
+export interface MachineFilterSetDto {
+  id: string;
+  companyId: string;
+  name: string;
+  description: string | null;
+  filterConfig: MachineFilterConfigDto;
+  warnings: MachineFilterWarningDto[];
+  createdById: string | null;
+  updatedById: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateMachineFilterSetRequest {
+  name: string;
+  description?: string | null | undefined;
+  filterConfig: MachineFilterConfigDto;
+}
+
+export interface UpdateMachineFilterSetRequest {
+  name?: string | undefined;
+  description?: string | null | undefined;
+  filterConfig?: MachineFilterConfigDto | undefined;
+}
+
+export interface DuplicateMachineFilterSetRequest {
+  name?: string | undefined;
+}
+
+export interface FilterMachinesRequest {
+  page?: number | undefined;
+  limit?: number | undefined;
+  search?: string | undefined;
+  includeArchived?: boolean | undefined;
+  sortBy?: MachineSortField | undefined;
+  sortOrder?: "asc" | "desc" | undefined;
+  filterSetId?: string | undefined;
+  filter?: MachineFilterConfigDto | undefined;
+}
+
+export interface FilterMachinesResponse extends MachineListResponse {
+  appliedFilterSetId: string | null;
+  warnings: MachineFilterWarningDto[];
+}
+
 export interface UpdateMachineStatusRequest {
-  status: MachineStatus;
+  operationalStatus: MachineOperationalStatus;
   reason?: string | null | undefined;
   notes?: string | null | undefined;
 }
@@ -737,7 +953,7 @@ export interface CreateMaintenanceRequest {
 
 export type UpdateMaintenanceRequest = Partial<Omit<CreateMaintenanceRequest, "reportedAt">>;
 
-  export type ToolSubType =
+export type ToolSubType =
   | "END_MILL"
   | "FACE_MILL"
   | "BALL_NOSE"
@@ -772,7 +988,7 @@ export type ToolCoating =
   | "DIAMOND"
   | "OTHER";
 
-  export type ToolCoolant = "YES" | "NO" | "THROUGH_SPINDLE" | "FLOOD" | "MIST";
+export type ToolCoolant = "YES" | "NO" | "THROUGH_SPINDLE" | "FLOOD" | "MIST";
 export type IsoGroup = "P" | "M" | "K" | "N" | "S" | "H";
 
 export type ToolCondition = "NEW" | "USED" | "RESHARPENED" | "REFURBISHED" | "DAMAGED";
@@ -985,6 +1201,385 @@ export interface CreateToolResharpeningRequest {
   lifeRestoredHours?: string | null | undefined;
   markAvailable?: boolean | undefined;
   remarks: string;
+}
+
+export type WorkOrderPriority = "STRICT" | "FLEXIBLE" | "URGENT";
+export type WorkOrderStatus = "DRAFT" | "RELEASED" | "CANCELLED";
+export type WorkOrderUnitOfMeasure = "NOS" | "PCS" | "SET" | "KG" | "M";
+export type WorkOrderSortField =
+  | "workOrderNumber"
+  | "orderDate"
+  | "dueDate"
+  | "status"
+  | "createdAt"
+  | "updatedAt";
+
+export interface WorkOrderCustomerSummaryDto {
+  id: string;
+  customerCode: string;
+  customerName: string;
+  status: string;
+}
+
+export interface WorkOrderPartPrioritySummaryDto {
+  strict: number;
+  flexible: number;
+  urgent: number;
+}
+
+export interface WorkOrderPartDto {
+  id: string;
+  companyId: string;
+  workOrderId: string;
+  positionNumber: number;
+  partNumber: string;
+  partName: string | null;
+  drawingNumber: string | null;
+  drawingRevision: string | null;
+  material: string;
+  requiredQuantity: string;
+  unitOfMeasure: WorkOrderUnitOfMeasure;
+  priority: WorkOrderPriority;
+  dueDate: string;
+  technicalNotes: string | null;
+  createdById: string | null;
+  updatedById: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WorkOrderListItemDto {
+  id: string;
+  workOrderNumber: string;
+  customerId: string;
+  customer: WorkOrderCustomerSummaryDto;
+  title: string | null;
+  customerPoNumber: string | null;
+  orderDate: string;
+  dueDate: string | null;
+  status: WorkOrderStatus;
+  partCount: number;
+  partPrioritySummary: WorkOrderPartPrioritySummaryDto;
+  earliestPartDueDate: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WorkOrderDetailDto {
+  id: string;
+  companyId: string;
+  workOrderNumber: string;
+  customerId: string;
+  customer: WorkOrderCustomerSummaryDto;
+  title: string | null;
+  customerPoNumber: string | null;
+  customerPoDate: string | null;
+  orderDate: string;
+  dueDate: string | null;
+  status: WorkOrderStatus;
+  notes: string | null;
+  releasedById: string | null;
+  releasedAt: string | null;
+  cancelledById: string | null;
+  cancelledAt: string | null;
+  cancellationReason: string | null;
+  createdById: string | null;
+  updatedById: string | null;
+  createdAt: string;
+  updatedAt: string;
+  parts: WorkOrderPartDto[];
+}
+
+export interface WorkOrderSummaryDto {
+  total: number;
+  byStatus: {
+    draft: number;
+    released: number;
+    cancelled: number;
+  };
+  byPriority: {
+    strict: number;
+    flexible: number;
+    urgent: number;
+  };
+  overdueCount: number;
+}
+
+export interface WorkOrderListResponse {
+  items: WorkOrderListItemDto[];
+  pagination: CustomerListPagination;
+}
+
+export interface WorkOrderPartListResponse {
+  items: WorkOrderPartDto[];
+  pagination: CustomerListPagination;
+}
+
+export interface ListWorkOrdersQuery {
+  page?: number | undefined;
+  limit?: number | undefined;
+  search?: string | undefined;
+  status?: WorkOrderStatus | "ALL" | undefined;
+  priority?: WorkOrderPriority | undefined;
+  customerId?: string | undefined;
+  dueFrom?: string | undefined;
+  dueTo?: string | undefined;
+  sortBy?: WorkOrderSortField | undefined;
+  sortOrder?: "asc" | "desc" | undefined;
+}
+
+export interface ListWorkOrderPartsQuery {
+  page?: number | undefined;
+  limit?: number | undefined;
+  search?: string | undefined;
+  unitOfMeasure?: WorkOrderUnitOfMeasure | undefined;
+  priority?: WorkOrderPriority | undefined;
+}
+
+export interface CreateWorkOrderPartRequest {
+  positionNumber?: number | undefined;
+  partNumber: string;
+  partName?: string | null | undefined;
+  drawingNumber?: string | null | undefined;
+  drawingRevision?: string | null | undefined;
+  material: string;
+  requiredQuantity: string;
+  unitOfMeasure?: WorkOrderUnitOfMeasure | undefined;
+  priority: WorkOrderPriority;
+  dueDate: string;
+  technicalNotes?: string | null | undefined;
+}
+
+export type UpdateWorkOrderPartRequest = Partial<CreateWorkOrderPartRequest>;
+
+export interface CreateWorkOrderRequest {
+  customerId: string;
+  title?: string | null | undefined;
+  customerPoNumber?: string | null | undefined;
+  customerPoDate?: string | null | undefined;
+  orderDate?: string | undefined;
+  dueDate?: string | null | undefined;
+  notes?: string | null | undefined;
+  parts?: CreateWorkOrderPartRequest[] | undefined;
+}
+
+export interface UpdateWorkOrderRequest {
+  customerId?: string | undefined;
+  title?: string | null | undefined;
+  customerPoNumber?: string | null | undefined;
+  customerPoDate?: string | null | undefined;
+  orderDate?: string | undefined;
+  dueDate?: string | null | undefined;
+  notes?: string | null | undefined;
+}
+
+export interface ReleaseWorkOrderRequest {
+  notes?: string | null | undefined;
+}
+
+export interface CancelWorkOrderRequest {
+  cancellationReason: string;
+}
+
+// ---------------------------------------------------------------------------
+// GSTIN Cache Lookup
+// ---------------------------------------------------------------------------
+
+export type GstSource = "MANUAL" | "API";
+export type GstVerificationStatus = "UNVERIFIED" | "VERIFIED";
+
+export interface GstCacheDto {
+  id: string;
+  companyId: string;
+  gstin: string;
+  legalName: string;
+  tradeName: string | null;
+  registeredAddress: string | null;
+  city: string | null;
+  district: string | null;
+  state: string | null;
+  stateCode: string | null;
+  pincode: string | null;
+  registrationStatus: string | null;
+  source: GstSource;
+  verificationStatus: GstVerificationStatus;
+  lastVerifiedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface GstLookupResponseDto {
+  found: boolean;
+  normalizedGstin: string;
+  message: string;
+  record: GstCacheDto | null;
+}
+
+// ---------------------------------------------------------------------------
+// Shift Management & Scheduling
+// ---------------------------------------------------------------------------
+
+export type ShiftScheduleSource = "MANUAL" | "WEEKLY_TEMPLATE" | "OVERRIDE";
+export type ShiftScheduleStatus = "SCHEDULED" | "UNSCHEDULED" | "CANCELLED";
+
+export interface ShiftDefinitionDto {
+  id: string;
+  companyId: string;
+  shiftCode: string;
+  shiftName: string;
+  startTime: string;
+  endTime: string;
+  isOvernight: boolean;
+  durationMinutes: number;
+  colorHex: string;
+  description: string | null;
+  isActive: boolean;
+  createdById: string | null;
+  updatedById: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateShiftDefinitionRequest {
+  shiftCode: string;
+  shiftName: string;
+  startTime: string;
+  endTime: string;
+  colorHex?: string | undefined;
+  description?: string | null | undefined;
+}
+
+export interface UpdateShiftDefinitionRequest {
+  shiftName?: string | undefined;
+  startTime?: string | undefined;
+  endTime?: string | undefined;
+  colorHex?: string | undefined;
+  description?: string | null | undefined;
+  isActive?: boolean | undefined;
+}
+
+export interface ShiftWeeklyTemplateSlotDto {
+  id: string;
+  companyId: string;
+  templateName: string;
+  dayOfWeek: number;
+  shiftDefinitionId: string;
+  shiftCode: string;
+  shiftName: string;
+  startTime: string;
+  endTime: string;
+  isOvernight: boolean;
+  durationMinutes: number;
+  colorHex: string;
+  isWorkingDay: boolean;
+  updatedAt: string;
+}
+
+export interface ShiftWeeklyTemplateDayDto {
+  dayOfWeek: number;
+  dayLabel: string;
+  isWeekend: boolean;
+  isWorkingDay: boolean;
+  shifts: ShiftWeeklyTemplateSlotDto[];
+}
+
+export interface PutWeeklyTemplateRequest {
+  templateName?: string | undefined;
+  days: Array<{
+    dayOfWeek: number;
+    shiftDefinitionIds: string[];
+  }>;
+}
+
+export interface ApplyWeeklyTemplateRequest {
+  templateName?: string | undefined;
+  startDate: string;
+  endDate: string;
+  preserveOverrides?: boolean | undefined;
+}
+
+export interface ShiftScheduleDto {
+  id: string;
+  companyId: string;
+  scheduleDate: string;
+  shiftDefinitionId: string;
+  shiftCode: string;
+  shiftName: string;
+  startTime: string;
+  endTime: string;
+  isOvernight: boolean;
+  durationMinutes: number;
+  colorHex: string;
+  sourceType: ShiftScheduleSource;
+  isOverride: boolean;
+  status: ShiftScheduleStatus;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ShiftScheduleDaySummaryDto {
+  date: string;
+  dayOfWeek: number;
+  isWeekend: boolean;
+  hasOverride: boolean;
+  isUnscheduled: boolean;
+  shifts: ShiftScheduleDto[];
+}
+
+export interface ShiftScheduleRangeResult {
+  startDate: string;
+  endDate: string;
+  days: ShiftScheduleDaySummaryDto[];
+  schedules: ShiftScheduleDto[];
+}
+
+export interface AssignShiftScheduleRequest {
+  startDate: string;
+  endDate?: string | undefined;
+  shiftDefinitionIds: string[];
+  notes?: string | null | undefined;
+}
+
+export interface OverrideDateScheduleRequest {
+  date: string;
+  shiftDefinitionIds: string[];
+  notes?: string | null | undefined;
+}
+
+export interface ShiftTimelineSegmentDto {
+  id: string;
+  shiftDefinitionId: string | null;
+  shiftCode: string | null;
+  shiftName: string;
+  startTime: string;
+  endTime: string;
+  startMinute: number;
+  endMinute: number;
+  colorHex: string | null;
+  isOvernightCarryOver: boolean;
+  isOvernight: boolean;
+  isUnscheduled: boolean;
+  sourceScheduleDate: string | null;
+  isOverride: boolean;
+}
+
+export interface ShiftTimelineLegendItemDto {
+  shiftDefinitionId: string;
+  shiftCode: string;
+  shiftName: string;
+  startTime: string;
+  endTime: string;
+  isOvernight: boolean;
+  colorHex: string;
+}
+
+export interface ShiftTimelineResponseDto {
+  date: string;
+  hasScheduledShifts: boolean;
+  shifts: ShiftScheduleDto[];
+  segments: ShiftTimelineSegmentDto[];
+  legend: ShiftTimelineLegendItemDto[];
 }
 
 export function mapUserRecordToErpUser(u: UserPublicRecord): ErpUser {

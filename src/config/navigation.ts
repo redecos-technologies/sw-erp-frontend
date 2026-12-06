@@ -1,6 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import {
-  LayoutDashboard, CalendarDays, ListChecks, Bell, ClipboardList, Workflow, Boxes, Factory, GanttChart,
+  LayoutDashboard, CalendarDays, Clock, ListChecks, Bell, ClipboardList, Workflow, Boxes, Factory, GanttChart,
   ShieldCheck, Users, Truck, UserSquare, Cpu, Wrench, Receipt, PackageCheck, Wallet, CheckSquare, BarChart3,
   ScrollText, BrainCircuit, Building2, UserCog, Fingerprint, Lock, MonitorSmartphone,
 } from "lucide-react";
@@ -9,7 +9,7 @@ import type { Role } from "@/types/erp";
 const A: Role[] = ["owner", "admin", "planner", "shopfloor", "qc", "dispatch"];
 
 export type NavTarget =
-  | { kind: "path"; to: "/dashboard" | "/calendar" | "/customers" | "/machines" | "/tools" | "/company" | "/users" | "/devices" | "/security" | "/sessions" }
+  | { kind: "path"; to: "/dashboard" | "/calendar" | "/shifts" | "/customers" | "/machines" | "/tools" | "/work-orders" | "/qc" | "/invoices" | "/dispatch" | "/company" | "/users" | "/devices" | "/security" | "/sessions" }
   | { kind: "module"; module: string };
 
 export interface NavItem { title: string; icon: LucideIcon; target: NavTarget; roles: Role[]; badge?: number; badgeTone?: "info" | "warning" }
@@ -26,12 +26,13 @@ export const NAV: NavGroup[] = [
     { title: "Notifications", icon: Bell, target: m("notifications"), roles: A, badge: 4 },
   ] },
   { label: "Manufacturing", items: [
-    { title: "Work Orders", icon: ClipboardList, target: m("work-orders"), roles: ["owner", "admin", "planner", "qc"] },
+    { title: "Work Orders", icon: ClipboardList, target: p("/work-orders"), roles: A },
     { title: "Production Planning", icon: Workflow, target: m("planning"), roles: ["admin", "planner"] },
     { title: "Production Batches", icon: Boxes, target: m("batches"), roles: ["owner", "admin", "planner", "shopfloor", "qc"] },
     { title: "Shop Floor", icon: Factory, target: m("shop-floor"), roles: ["admin", "planner", "shopfloor"] },
     { title: "Machine Schedule", icon: GanttChart, target: m("machine-schedule"), roles: ["owner", "admin", "planner", "shopfloor"] },
-    { title: "Quality Control", icon: ShieldCheck, target: m("quality"), roles: ["owner", "admin", "planner", "qc"], badge: 5 },
+    { title: "Shift Management", icon: Clock, target: p("/shifts"), roles: ["owner", "admin"] },
+    { title: "Quality Control", icon: ShieldCheck, target: p("/qc"), roles: ["owner", "admin", "qc"] },
   ] },
   { label: "Master Data", items: [
     { title: "Customers", icon: Users, target: p("/customers"), roles: ["owner", "admin", "planner", "dispatch"] },
@@ -41,8 +42,8 @@ export const NAV: NavGroup[] = [
     { title: "Tools", icon: Wrench, target: p("/tools"), roles: ["owner", "admin", "planner"] },
   ] },
   { label: "Commercial", items: [
-    { title: "Invoices", icon: Receipt, target: m("invoices"), roles: ["owner", "admin", "dispatch"] },
-    { title: "Dispatch", icon: PackageCheck, target: m("dispatch"), roles: ["owner", "admin", "dispatch"] },
+    { title: "Invoices", icon: Receipt, target: p("/invoices"), roles: ["owner", "admin", "dispatch"] },
+    { title: "Dispatch", icon: PackageCheck, target: p("/dispatch"), roles: ["owner", "admin", "dispatch"] },
     { title: "Payments", icon: Wallet, target: m("payments"), roles: ["owner", "admin", "dispatch"] },
   ] },
   { label: "Management", items: [

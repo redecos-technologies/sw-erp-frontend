@@ -30,6 +30,9 @@ describe("App routing", () => {
 
     expect(router.matchRoutes("/machines").at(-1)?.routeId).toBe("/_erp/machines/");
     expect(router.matchRoutes("/machines/new").at(-1)?.routeId).toBe("/_erp/machines/new");
+    expect(router.matchRoutes("/machines/attributes").at(-1)?.routeId).toBe(
+      "/_erp/machines/attributes",
+    );
     expect(router.matchRoutes("/machines/mch-1").at(-1)?.routeId).toBe(
       "/_erp/machines/$machineId",
     );
@@ -41,5 +44,34 @@ describe("App routing", () => {
       expect(router.matchRoutes("/tools").at(-1)?.routeId).toBe("/_erp/tools/");
       expect(router.matchRoutes("/tools/new").at(-1)?.routeId).toBe("/_erp/tools/new");
       expect(router.matchRoutes("/tools/tool-1").at(-1)?.routeId).toBe("/_erp/tools/$toolId");
+    });
+
+    it("matches work order list, create, and detail routes", () => {
+      const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+
+      expect(router.matchRoutes("/work-orders").at(-1)?.routeId).toBe("/_erp/work-orders/");
+      expect(router.matchRoutes("/work-orders/new").at(-1)?.routeId).toBe("/_erp/work-orders/new");
+      expect(router.matchRoutes("/work-orders/wo-1").at(-1)?.routeId).toBe(
+        "/_erp/work-orders/$workOrderId",
+      );
+    });
+
+    it("matches QC Management, Invoices, and Dispatch routes", () => {
+      const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+
+      expect(router.matchRoutes("/qc").at(-1)?.routeId).toBe("/_erp/qc/");
+      expect(router.matchRoutes("/qc/qc-sub-1").at(-1)?.routeId).toBe("/_erp/qc/$submissionId");
+
+      expect(router.matchRoutes("/invoices").at(-1)?.routeId).toBe("/_erp/invoices/");
+      expect(router.matchRoutes("/invoices/new").at(-1)?.routeId).toBe("/_erp/invoices/new");
+      expect(router.matchRoutes("/invoices/inv-demo-1").at(-1)?.routeId).toBe(
+        "/_erp/invoices/$invoiceId",
+      );
+
+      expect(router.matchRoutes("/dispatch").at(-1)?.routeId).toBe("/_erp/dispatch/");
+      expect(router.matchRoutes("/dispatch/dsp-demo-1").at(-1)?.routeId).toBe(
+        "/_erp/dispatch/$dispatchId",
+      );
+      expect(router.matchRoutes("/shifts").at(-1)?.routeId).toBe("/_erp/shifts/");
     });
   });

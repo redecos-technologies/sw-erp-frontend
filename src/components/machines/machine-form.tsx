@@ -1,10 +1,27 @@
-import { useEffect } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { z } from "zod";
 
 import { FormSection } from "@/components/common/page-header";
+import {
+  buildInitialCustomAttributes,
+  CustomSpecificationsSection,
+  normalizeCustomAttributesPayload,
+  validateCustomAttributesForForm,
+} from "@/components/machines/custom-specifications-section";
+import {
+  MACHINE_AXES_OPTIONS,
+  MACHINE_CONTROLLER_BRAND_OPTIONS,
+  MACHINE_COOLANT_OPTIONS,
+  MACHINE_OPERATIONAL_STATUS_OPTIONS,
+  MACHINE_SPINDLE_TAPER_OPTIONS,
+  MACHINE_SUBTYPE_OPTIONS,
+  SUGGESTED_MANUFACTURERS,
+} from "@/components/machines/machine-options";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Form,
   FormControl,
@@ -24,107 +41,139 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError } from "@/lib/api-client";
+import { useErp } from "@/context/erp-context";
+import { canManageMachineAttributes, useMachineAttributesQuery } from "@/hooks/use-erp-queries";
 import type {
   CreateMachineRequest,
-  MachineCategory,
+  MachineAttributeDefinitionDto,
+  MachineCoolantType,
   MachineDetailDto,
-  MachineSpecificationsDto,
-  MachineType,
   UpdateMachineRequest,
 } from "@/types/api";
 
-export const MACHINE_TYPE_OPTIONS: Array<{ value: MachineType; label: string }> = [
-  { value: "VMC", label: "Vertical Machining Center (VMC)" },
-  { value: "HMC", label: "Horizontal Machining Center (HMC)" },
-  { value: "CNC_MILLING", label: "CNC Milling" },
-  { value: "CNC_LATHE", label: "CNC Turning / Lathe" },
-  { value: "WIRE_EDM", label: "Wire EDM" },
-  { value: "EDM", label: "Sink / Spark EDM" },
-  { value: "SURFACE_GRINDING", label: "Surface Grinding" },
-  { value: "CYLINDRICAL_GRINDING", label: "Cylindrical Grinding" },
-  { value: "DRILLING", label: "Drilling Machine" },
-  { value: "BORING", label: "Boring Machine" },
-  { value: "LASER_CUTTING", label: "Laser Cutting" },
-  { value: "OTHER", label: "Other Equipment" },
-];
-
-export const MACHINE_CATEGORY_OPTIONS: Array<{ value: MachineCategory; label: string }> = [
-  { value: "MILLING", label: "Milling" },
-  { value: "TURNING", label: "Turning" },
-  { value: "EDM", label: "EDM" },
-  { value: "GRINDING", label: "Grinding" },
-  { value: "DRILLING", label: "Drilling" },
-  { value: "BORING", label: "Boring" },
-  { value: "FABRICATION", label: "Fabrication" },
-  { value: "OTHER", label: "Other" },
-];
-
 const CURRENCY_REGEX = /^[A-Z]{3}$/;
 const DECIMAL_MONEY_REGEX = /^\d{1,12}(\.\d{1,2})?$/;
+const DECIMAL_POWER_REGEX = /^\d{1,6}(\.\d{1,2})?$/;
+const DECIMAL_RATE_REGEX = /^\d{1,10}(\.\d{1,2})?$/;
 
 const optionalText = (max: number, label: string) =>
   z.string().trim().max(max, `${label} must be at most ${max} characters`);
 
-const optionalPositiveNumberString = (label: string, max: number, integerOnly = false) =>
+const requiredPositiveIntString = (label: string, max: number) =>
+  z
+    .string()
+    .trim()
+    .min(1, `${label} is required`)
+    .refine((value) => {
+      const num = Number(value);
+      return Number.isFinite(num) && Number.isInteger(num) && num > 0 && num <= max;
+    }, `${label} must be a whole number greater than 0 (max ${max})`);
+
+const optionalPositiveIntString = (label: string, max: number) =>
   z
     .string()
     .trim()
     .refine((value) => {
       if (value === "") return true;
       const num = Number(value);
-      if (!Number.isFinite(num) || num <= 0 || num > max) return false;
-      return integerOnly ? Number.isInteger(num) : true;
-    }, `${label} must be a positive ${integerOnly ? "whole number" : "number"} up to ${max}`);
+      return Number.isFinite(num) && Number.isInteger(num) && num > 0 && num <= max;
+    }, `${label} must be a whole number greater than 0 (max ${max})`);
 
 const machineFormSchema = z
   .object({
+    // Group 1: Identity & Status
+    machineCode: z
+      .string()
+      .trim()
+      .min(1, "Machine code is required")
+      .max(64, "Machine code must be at most 64 characters"),
     machineName: z
       .string()
       .trim()
       .min(1, "Machine name is required")
       .max(150, "Machine name must be at most 150 characters"),
-    machineType: z.enum([
+    machineSubtype: z.enum([
       "VMC",
       "HMC",
-      "CNC_MILLING",
-      "CNC_LATHE",
-      "WIRE_EDM",
-      "EDM",
-      "SURFACE_GRINDING",
-      "CYLINDRICAL_GRINDING",
-      "DRILLING",
-      "BORING",
-      "LASER_CUTTING",
-      "OTHER",
-    ]),
-    machineCategory: z.enum([
-      "NONE",
-      "MILLING",
-      "TURNING",
-      "EDM",
-      "GRINDING",
-      "DRILLING",
-      "BORING",
-      "FABRICATION",
-      "OTHER",
+      "FIVE_AXIS_MACHINING_CENTER",
+      "GANTRY_DOUBLE_COLUMN",
     ]),
     manufacturer: optionalText(120, "Manufacturer"),
     model: optionalText(120, "Model"),
+    shopFloorBay: optionalText(150, "Shop floor / bay"),
+    operationalStatus: z.enum(["ACTIVE", "MAINTENANCE", "BREAKDOWN"]),
+
+    // Group 2: Kinematics & Envelope
+    axesConfiguration: z.enum([
+      "THREE_AXIS",
+      "THREE_PLUS_ONE",
+      "FIVE_AXIS_SIMULTANEOUS",
+    ]),
+    xTravelMm: requiredPositiveIntString("X-Axis Travel (mm)", 50000),
+    yTravelMm: requiredPositiveIntString("Y-Axis Travel (mm)", 50000),
+    zTravelMm: requiredPositiveIntString("Z-Axis Travel (mm)", 50000),
+    tableLengthMm: optionalPositiveIntString("Table Length (mm)", 50000),
+    tableWidthMm: optionalPositiveIntString("Table Width (mm)", 50000),
+    maxWorkpieceWeightKg: requiredPositiveIntString("Max Workpiece Weight (kg)", 500000),
+
+    // Group 3: Spindle, Tooling & Control
+    maxSpindleRpm: requiredPositiveIntString("Max Spindle Speed (RPM)", 200000),
+    spindlePowerKw: z
+      .string()
+      .trim()
+      .min(1, "Spindle power (kW) is required")
+      .refine(
+        (value) => DECIMAL_POWER_REGEX.test(value) && Number(value) > 0,
+        "Spindle power must be a decimal greater than 0 (e.g. 22.4)",
+      ),
+    spindleTaper: z.enum([
+      "BT30",
+      "BT40",
+      "BT50",
+      "HSK_A63",
+      "HSK_A100",
+      "HSK_E40",
+      "CAT40",
+      "ISO30",
+    ]),
+    atcCapacity: requiredPositiveIntString("Tool Magazine (ATC)", 1000),
+    coolantTypes: z
+      .array(z.enum(["FLOOD", "THROUGH_SPINDLE_TSC", "AIR_BLAST", "MQL_MIST"]))
+      .min(1, "Select at least one coolant delivery type"),
+    controllerBrand: z.enum([
+      "NONE",
+      "FANUC",
+      "SIEMENS",
+      "MITSUBISHI",
+      "HAAS",
+      "HEIDENHAIN",
+      "BROTHER",
+      "OTHER",
+    ]),
+    controllerModel: optionalText(80, "Controller model"),
+
+    // Group 4: Commercial Costing
+    hourlyRate: z
+      .string()
+      .trim()
+      .min(1, "Hourly machine rate is required")
+      .refine(
+        (value) => DECIMAL_RATE_REGEX.test(value) && Number(value) >= 0,
+        "Hourly rate must be a non-negative decimal (e.g. 1350 or 1350.00)",
+      ),
+
+    // Group 5: Asset & Admin (Optional, collapsed by default)
     serialNumber: optionalText(100, "Serial number"),
-    locationName: optionalText(150, "Location"),
-    description: optionalText(1000, "Description"),
     purchaseDate: z.string(),
-    installationDate: z.string(),
-    commissioningDate: z.string(),
-    warrantyStartDate: z.string(),
-    warrantyEndDate: z.string(),
-    purchaseReference: optionalText(120, "Purchase reference"),
+    installDate: z.string(),
+    warrantyStart: z.string(),
+    warrantyEnd: z.string(),
     purchaseCost: z
       .string()
       .trim()
       .refine(
         (value) => value === "" || DECIMAL_MONEY_REGEX.test(value),
-        "Purchase cost must be a non-negative decimal (e.g. 4500000.00)",
+        "Purchase cost must be a non-negative decimal (e.g. 4500000)",
       ),
     currencyCode: z
       .string()
@@ -134,45 +183,21 @@ const machineFormSchema = z
         (value) => value === "" || CURRENCY_REGEX.test(value),
         "Currency code must be a 3-letter ISO code (e.g. INR, USD)",
       ),
-    axes: optionalPositiveNumberString("Axes", 12, true),
-    xTravelMm: optionalPositiveNumberString("X travel (mm)", 50000),
-    yTravelMm: optionalPositiveNumberString("Y travel (mm)", 50000),
-    zTravelMm: optionalPositiveNumberString("Z travel (mm)", 50000),
-    spindleMaxRpm: optionalPositiveNumberString("Max spindle speed (RPM)", 200000, true),
-    tableSizeMm: optionalText(80, "Table size"),
-    maxWorkpieceWeightKg: optionalPositiveNumberString("Max workpiece weight (kg)", 500000),
-    controllerBrand: optionalText(80, "Controller brand"),
-    controllerModel: optionalText(80, "Controller model"),
-    toolMagazineCapacity: optionalPositiveNumberString("Tool magazine capacity", 1000, true),
-    chuckSizeMm: optionalPositiveNumberString("Chuck size (mm)", 10000),
-    swingDiameterMm: optionalPositiveNumberString("Swing diameter (mm)", 10000),
-    maxTurningLengthMm: optionalPositiveNumberString("Max turning length (mm)", 50000),
-    wireDiameterMm: optionalPositiveNumberString("Wire diameter (mm)", 10),
-    powerRatingKw: optionalPositiveNumberString("Power rating (kW)", 10000),
-    coolantType: optionalText(60, "Coolant type"),
-    specNotes: optionalText(500, "Specification notes"),
-    notes: optionalText(2000, "Notes"),
+    notes: optionalText(2000, "Maintenance / setup notes"),
+    customAttributes: z.record(z.string(), z.unknown()).optional(),
   })
   .superRefine((values, ctx) => {
-    if (
-      values.installationDate &&
-      values.commissioningDate &&
-      values.commissioningDate < values.installationDate
-    ) {
+    if (values.purchaseDate && values.installDate && values.installDate < values.purchaseDate) {
       ctx.addIssue({
         code: "custom",
-        path: ["commissioningDate"],
-        message: "Commissioning date cannot precede installation date",
+        path: ["installDate"],
+        message: "Install date cannot precede purchase date",
       });
     }
-    if (
-      values.warrantyStartDate &&
-      values.warrantyEndDate &&
-      values.warrantyEndDate < values.warrantyStartDate
-    ) {
+    if (values.warrantyStart && values.warrantyEnd && values.warrantyEnd < values.warrantyStart) {
       ctx.addIssue({
         code: "custom",
-        path: ["warrantyEndDate"],
+        path: ["warrantyEnd"],
         message: "Warranty end date cannot precede warranty start date",
       });
     }
@@ -180,47 +205,55 @@ const machineFormSchema = z
 
 export type MachineFormValues = z.infer<typeof machineFormSchema>;
 
-function numToStr(value?: number | null): string {
+const ASSET_FIELDS: ReadonlySet<keyof MachineFormValues> = new Set([
+  "serialNumber",
+  "purchaseDate",
+  "installDate",
+  "warrantyStart",
+  "warrantyEnd",
+  "purchaseCost",
+  "currencyCode",
+  "notes",
+]);
+
+function numToStr(value?: number | string | null): string {
   return value === undefined || value === null ? "" : String(value);
 }
 
 function getDefaultValues(machine?: MachineDetailDto | null): MachineFormValues {
-  const specs = machine?.specifications;
   return {
+    machineCode: machine?.machineCode ?? "",
     machineName: machine?.machineName ?? "",
-    machineType: machine?.machineType ?? "VMC",
-    machineCategory: machine?.machineCategory ?? "NONE",
+    machineSubtype: machine?.machineSubtype ?? "VMC",
     manufacturer: machine?.manufacturer ?? "",
     model: machine?.model ?? "",
+    shopFloorBay: machine?.shopFloorBay ?? "",
+    operationalStatus: machine?.operationalStatus ?? "ACTIVE",
+    axesConfiguration: machine?.axesConfiguration ?? "THREE_AXIS",
+    xTravelMm: numToStr(machine?.xTravelMm),
+    yTravelMm: numToStr(machine?.yTravelMm),
+    zTravelMm: numToStr(machine?.zTravelMm),
+    tableLengthMm: numToStr(machine?.tableLengthMm),
+    tableWidthMm: numToStr(machine?.tableWidthMm),
+    maxWorkpieceWeightKg: numToStr(machine?.maxWorkpieceWeightKg),
+    maxSpindleRpm: numToStr(machine?.maxSpindleRpm),
+    spindlePowerKw: numToStr(machine?.spindlePowerKw),
+    spindleTaper: machine?.spindleTaper ?? "BT40",
+    atcCapacity: numToStr(machine?.atcCapacity),
+    coolantTypes:
+      machine && machine.coolantTypes.length > 0 ? machine.coolantTypes : ["FLOOD"],
+    controllerBrand: machine?.controllerBrand ?? "NONE",
+    controllerModel: machine?.controllerModel ?? "",
+    hourlyRate: numToStr(machine?.hourlyRate),
     serialNumber: machine?.serialNumber ?? "",
-    locationName: machine?.locationName ?? "",
-    description: machine?.description ?? "",
     purchaseDate: machine?.purchaseDate ?? "",
-    installationDate: machine?.installationDate ?? "",
-    commissioningDate: machine?.commissioningDate ?? "",
-    warrantyStartDate: machine?.warrantyStartDate ?? "",
-    warrantyEndDate: machine?.warrantyEndDate ?? "",
-    purchaseReference: machine?.purchaseReference ?? "",
+    installDate: machine?.installDate ?? "",
+    warrantyStart: machine?.warrantyStart ?? "",
+    warrantyEnd: machine?.warrantyEnd ?? "",
     purchaseCost: machine?.purchaseCost ?? "",
     currencyCode: machine?.currencyCode ?? "",
-    axes: numToStr(specs?.axes),
-    xTravelMm: numToStr(specs?.xTravelMm),
-    yTravelMm: numToStr(specs?.yTravelMm),
-    zTravelMm: numToStr(specs?.zTravelMm),
-    spindleMaxRpm: numToStr(specs?.spindleMaxRpm),
-    tableSizeMm: specs?.tableSizeMm ?? "",
-    maxWorkpieceWeightKg: numToStr(specs?.maxWorkpieceWeightKg),
-    controllerBrand: specs?.controllerBrand ?? "",
-    controllerModel: specs?.controllerModel ?? "",
-    toolMagazineCapacity: numToStr(specs?.toolMagazineCapacity),
-    chuckSizeMm: numToStr(specs?.chuckSizeMm),
-    swingDiameterMm: numToStr(specs?.swingDiameterMm),
-    maxTurningLengthMm: numToStr(specs?.maxTurningLengthMm),
-    wireDiameterMm: numToStr(specs?.wireDiameterMm),
-    powerRatingKw: numToStr(specs?.powerRatingKw),
-    coolantType: specs?.coolantType ?? "",
-    specNotes: specs?.notes ?? "",
     notes: machine?.notes ?? "",
+    customAttributes: machine?.customAttributes ? { ...machine.customAttributes } : undefined,
   };
 }
 
@@ -229,145 +262,113 @@ function toNullable(value: string): string | null {
   return trimmed === "" ? null : trimmed;
 }
 
-function buildSpecsPayload(
-  values: MachineFormValues,
-  includeEmptyAsNull: boolean,
-  existingSpecs?: MachineSpecificationsDto | null,
-): Partial<MachineSpecificationsDto> | null | undefined {
-  const numericFields: Array<[keyof MachineSpecificationsDto, string]> = [
-    ["axes", values.axes],
-    ["xTravelMm", values.xTravelMm],
-    ["yTravelMm", values.yTravelMm],
-    ["zTravelMm", values.zTravelMm],
-    ["spindleMaxRpm", values.spindleMaxRpm],
-    ["maxWorkpieceWeightKg", values.maxWorkpieceWeightKg],
-    ["toolMagazineCapacity", values.toolMagazineCapacity],
-    ["chuckSizeMm", values.chuckSizeMm],
-    ["swingDiameterMm", values.swingDiameterMm],
-    ["maxTurningLengthMm", values.maxTurningLengthMm],
-    ["wireDiameterMm", values.wireDiameterMm],
-    ["powerRatingKw", values.powerRatingKw],
-  ];
-
-  const stringFields: Array<[keyof MachineSpecificationsDto, string]> = [
-    ["tableSizeMm", values.tableSizeMm],
-    ["controllerBrand", values.controllerBrand],
-    ["controllerModel", values.controllerModel],
-    ["coolantType", values.coolantType],
-    ["notes", values.specNotes],
-  ];
-
-  const specPatch: Partial<MachineSpecificationsDto> = {};
-  let hasAnyNonNull = false;
-
-  for (const [key, raw] of numericFields) {
-    const trimmed = raw.trim();
-    if (trimmed !== "") {
-      (specPatch as Record<string, unknown>)[key] = Number(trimmed);
-      hasAnyNonNull = true;
-    } else if (includeEmptyAsNull && existingSpecs && existingSpecs[key] != null) {
-      (specPatch as Record<string, unknown>)[key] = null;
-    }
-  }
-
-  for (const [key, raw] of stringFields) {
-    const trimmed = raw.trim();
-    if (trimmed !== "") {
-      (specPatch as Record<string, unknown>)[key] = trimmed;
-      hasAnyNonNull = true;
-    } else if (includeEmptyAsNull && existingSpecs && existingSpecs[key] != null) {
-      (specPatch as Record<string, unknown>)[key] = null;
-    }
-  }
-
-  if (!hasAnyNonNull) {
-    if (includeEmptyAsNull && existingSpecs) {
-      return null;
-    }
-    return undefined;
-  }
-
-  return {
-    schemaVersion: existingSpecs?.schemaVersion ?? 1,
-    ...specPatch,
-  };
-}
-
 export function buildCreateMachinePayload(values: MachineFormValues): CreateMachineRequest {
   const payload: CreateMachineRequest = {
+    machineCode: values.machineCode.trim(),
     machineName: values.machineName.trim(),
-    machineType: values.machineType,
+    machineSubtype: values.machineSubtype,
+    operationalStatus: values.operationalStatus,
+    axesConfiguration: values.axesConfiguration,
+    xTravelMm: Number(values.xTravelMm.trim()),
+    yTravelMm: Number(values.yTravelMm.trim()),
+    zTravelMm: Number(values.zTravelMm.trim()),
+    maxWorkpieceWeightKg: Number(values.maxWorkpieceWeightKg.trim()),
+    maxSpindleRpm: Number(values.maxSpindleRpm.trim()),
+    spindlePowerKw: values.spindlePowerKw.trim(),
+    spindleTaper: values.spindleTaper,
+    atcCapacity: Number(values.atcCapacity.trim()),
+    coolantTypes: values.coolantTypes,
+    hourlyRate: values.hourlyRate.trim(),
   };
 
-  if (values.machineCategory !== "NONE") payload.machineCategory = values.machineCategory;
   if (values.manufacturer.trim()) payload.manufacturer = values.manufacturer.trim();
   if (values.model.trim()) payload.model = values.model.trim();
+  if (values.shopFloorBay.trim()) payload.shopFloorBay = values.shopFloorBay.trim();
+  if (values.tableLengthMm.trim()) payload.tableLengthMm = Number(values.tableLengthMm.trim());
+  if (values.tableWidthMm.trim()) payload.tableWidthMm = Number(values.tableWidthMm.trim());
+  if (values.controllerBrand !== "NONE") payload.controllerBrand = values.controllerBrand;
+  if (values.controllerModel.trim()) payload.controllerModel = values.controllerModel.trim();
   if (values.serialNumber.trim()) payload.serialNumber = values.serialNumber.trim();
-  if (values.locationName.trim()) payload.locationName = values.locationName.trim();
-  if (values.description.trim()) payload.description = values.description.trim();
   if (values.purchaseDate) payload.purchaseDate = values.purchaseDate;
-  if (values.installationDate) payload.installationDate = values.installationDate;
-  if (values.commissioningDate) payload.commissioningDate = values.commissioningDate;
-  if (values.warrantyStartDate) payload.warrantyStartDate = values.warrantyStartDate;
-  if (values.warrantyEndDate) payload.warrantyEndDate = values.warrantyEndDate;
-  if (values.purchaseReference.trim()) payload.purchaseReference = values.purchaseReference.trim();
+  if (values.installDate) payload.installDate = values.installDate;
+  if (values.warrantyStart) payload.warrantyStart = values.warrantyStart;
+  if (values.warrantyEnd) payload.warrantyEnd = values.warrantyEnd;
   if (values.purchaseCost.trim()) payload.purchaseCost = values.purchaseCost.trim();
   if (values.currencyCode.trim()) payload.currencyCode = values.currencyCode.trim().toUpperCase();
   if (values.notes.trim()) payload.notes = values.notes.trim();
-
-  const specs = buildSpecsPayload(values, false);
-  if (specs) payload.specifications = specs;
-
-  return payload;
-}
-
-export function buildUpdateMachinePayload(
-  values: MachineFormValues,
-  existing?: MachineDetailDto | null,
-): UpdateMachineRequest {
-  const payload: UpdateMachineRequest = {
-    machineName: values.machineName.trim(),
-    machineType: values.machineType,
-    machineCategory: values.machineCategory === "NONE" ? null : values.machineCategory,
-    manufacturer: toNullable(values.manufacturer),
-    model: toNullable(values.model),
-    serialNumber: toNullable(values.serialNumber),
-    locationName: toNullable(values.locationName),
-    description: toNullable(values.description),
-    purchaseDate: toNullable(values.purchaseDate),
-    installationDate: toNullable(values.installationDate),
-    commissioningDate: toNullable(values.commissioningDate),
-    warrantyStartDate: toNullable(values.warrantyStartDate),
-    warrantyEndDate: toNullable(values.warrantyEndDate),
-    purchaseReference: toNullable(values.purchaseReference),
-    purchaseCost: toNullable(values.purchaseCost),
-    currencyCode: toNullable(values.currencyCode.toUpperCase()),
-    notes: toNullable(values.notes),
-  };
-
-  const specs = buildSpecsPayload(values, true, existing?.specifications);
-  if (specs !== undefined) {
-    payload.specifications = specs;
+  if (values.customAttributes && Object.keys(values.customAttributes).length > 0) {
+    payload.customAttributes = values.customAttributes;
   }
 
   return payload;
 }
 
+export function buildUpdateMachinePayload(values: MachineFormValues): UpdateMachineRequest {
+  return {
+    machineCode: values.machineCode.trim(),
+    machineName: values.machineName.trim(),
+    machineSubtype: values.machineSubtype,
+    manufacturer: toNullable(values.manufacturer),
+    model: toNullable(values.model),
+    shopFloorBay: toNullable(values.shopFloorBay),
+    operationalStatus: values.operationalStatus,
+    axesConfiguration: values.axesConfiguration,
+    xTravelMm: Number(values.xTravelMm.trim()),
+    yTravelMm: Number(values.yTravelMm.trim()),
+    zTravelMm: Number(values.zTravelMm.trim()),
+    tableLengthMm: values.tableLengthMm.trim() ? Number(values.tableLengthMm.trim()) : null,
+    tableWidthMm: values.tableWidthMm.trim() ? Number(values.tableWidthMm.trim()) : null,
+    maxWorkpieceWeightKg: Number(values.maxWorkpieceWeightKg.trim()),
+    maxSpindleRpm: Number(values.maxSpindleRpm.trim()),
+    spindlePowerKw: values.spindlePowerKw.trim(),
+    spindleTaper: values.spindleTaper,
+    atcCapacity: Number(values.atcCapacity.trim()),
+    coolantTypes: values.coolantTypes,
+    controllerBrand: values.controllerBrand === "NONE" ? null : values.controllerBrand,
+    controllerModel: toNullable(values.controllerModel),
+    hourlyRate: values.hourlyRate.trim(),
+    serialNumber: toNullable(values.serialNumber),
+    purchaseDate: toNullable(values.purchaseDate),
+    installDate: toNullable(values.installDate),
+    warrantyStart: toNullable(values.warrantyStart),
+    warrantyEnd: toNullable(values.warrantyEnd),
+    purchaseCost: toNullable(values.purchaseCost),
+    currencyCode: toNullable(values.currencyCode.toUpperCase()),
+    notes: toNullable(values.notes),
+    ...(values.customAttributes !== undefined
+      ? { customAttributes: values.customAttributes }
+      : {}),
+  };
+}
+
 const KNOWN_FIELDS = new Set<keyof MachineFormValues>([
+  "machineCode",
   "machineName",
-  "machineType",
-  "machineCategory",
+  "machineSubtype",
   "manufacturer",
   "model",
+  "shopFloorBay",
+  "operationalStatus",
+  "axesConfiguration",
+  "xTravelMm",
+  "yTravelMm",
+  "zTravelMm",
+  "tableLengthMm",
+  "tableWidthMm",
+  "maxWorkpieceWeightKg",
+  "maxSpindleRpm",
+  "spindlePowerKw",
+  "spindleTaper",
+  "atcCapacity",
+  "coolantTypes",
+  "controllerBrand",
+  "controllerModel",
+  "hourlyRate",
   "serialNumber",
-  "locationName",
-  "description",
   "purchaseDate",
-  "installationDate",
-  "commissioningDate",
-  "warrantyStartDate",
-  "warrantyEndDate",
-  "purchaseReference",
+  "installDate",
+  "warrantyStart",
+  "warrantyEnd",
   "purchaseCost",
   "currencyCode",
   "notes",
@@ -375,6 +376,7 @@ const KNOWN_FIELDS = new Set<keyof MachineFormValues>([
 
 interface MachineFormProps {
   initialMachine?: MachineDetailDto | null | undefined;
+  attributeDefinitions?: readonly MachineAttributeDefinitionDto[] | undefined;
   submitLabel: string;
   isSubmitting: boolean;
   onCancel: () => void;
@@ -383,11 +385,31 @@ interface MachineFormProps {
 
 export function MachineForm({
   initialMachine,
+  attributeDefinitions,
   submitLabel,
   isSubmitting,
   onCancel,
   onSubmit,
 }: MachineFormProps) {
+  const { role, authUser } = useErp();
+  const attributesQuery = useMachineAttributesQuery({ includeInactive: true });
+  const resolvedDefinitions = useMemo(
+    () => attributeDefinitions ?? attributesQuery.data ?? [],
+    [attributeDefinitions, attributesQuery.data],
+  );
+  const canManageDefs = canManageMachineAttributes(role, authUser?.permissions);
+  const isEditing = Boolean(initialMachine);
+
+  const [assetAdminOpen, setAssetAdminOpen] = useState(false);
+  const [customValues, setCustomValues] = useState<Record<string, unknown>>(() =>
+    buildInitialCustomAttributes(
+      resolvedDefinitions,
+      initialMachine?.customAttributes,
+      isEditing,
+    ),
+  );
+  const [customErrors, setCustomErrors] = useState<Record<string, string>>({});
+
   const form = useForm<MachineFormValues>({
     resolver: zodResolver(machineFormSchema),
     defaultValues: getDefaultValues(initialMachine),
@@ -396,24 +418,95 @@ export function MachineForm({
   useEffect(() => {
     if (initialMachine) {
       form.reset(getDefaultValues(initialMachine));
+      setCustomValues(
+        initialMachine.customAttributes ? { ...initialMachine.customAttributes } : {},
+      );
+      setCustomErrors({});
     }
   }, [initialMachine, form]);
 
-  async function handleSubmit(values: MachineFormValues) {
-    try {
-      await onSubmit(values);
-    } catch (error) {
-      if (error instanceof ApiError && error.fieldErrors) {
-        for (const detail of error.fieldErrors) {
-          if (!detail.message) continue;
-          const cleanField = detail.path.replace(/^specifications\./, "");
-          const targetKey = cleanField === "notes" && detail.path.startsWith("specifications.")
-            ? "specNotes"
-            : detail.path;
+  useEffect(() => {
+    if (isEditing || resolvedDefinitions.length === 0) return;
+    setCustomValues((prev) => {
+      const next = { ...prev };
+      let changed = false;
+      for (const def of resolvedDefinitions) {
+        if (!def.isActive) continue;
+        if (
+          next[def.key] === undefined &&
+          def.defaultValue !== undefined &&
+          def.defaultValue !== null &&
+          def.defaultValue !== ""
+        ) {
+          next[def.key] = def.defaultValue;
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [isEditing, resolvedDefinitions]);
 
-          if (KNOWN_FIELDS.has(targetKey as keyof MachineFormValues)) {
-            form.setError(targetKey as keyof MachineFormValues, { message: detail.message });
+  async function handleSubmit(values: MachineFormValues) {
+    const mode = isEditing ? "update" : "create";
+    const existingCustom = initialMachine?.customAttributes ?? {};
+    const validationErrors = validateCustomAttributesForForm(
+      customValues,
+      resolvedDefinitions,
+      mode,
+      existingCustom,
+    );
+    if (Object.keys(validationErrors).length > 0) {
+      setCustomErrors(validationErrors);
+      return;
+    }
+    setCustomErrors({});
+
+    const normalizedCustom = normalizeCustomAttributesPayload(
+      customValues,
+      resolvedDefinitions,
+      mode,
+      existingCustom,
+    );
+
+    try {
+      await onSubmit({
+        ...values,
+        customAttributes:
+          mode === "create" && Object.keys(normalizedCustom).length === 0
+            ? undefined
+            : normalizedCustom,
+      });
+    } catch (error) {
+      if (error instanceof ApiError) {
+        let machineCodeFieldErrorSet = false;
+        if (error.fieldErrors) {
+          let hasAssetError = false;
+          const nextCustomErrors: Record<string, string> = {};
+          for (const detail of error.fieldErrors) {
+            if (!detail.message) continue;
+            if (detail.path.startsWith("customAttributes.")) {
+              const attrKey = detail.path.slice("customAttributes.".length);
+              nextCustomErrors[attrKey] = detail.message;
+              continue;
+            }
+            if (KNOWN_FIELDS.has(detail.path as keyof MachineFormValues)) {
+              const key = detail.path as keyof MachineFormValues;
+              form.setError(key, { message: detail.message });
+              if (key === "machineCode") machineCodeFieldErrorSet = true;
+              if (ASSET_FIELDS.has(key)) hasAssetError = true;
+            }
           }
+          if (Object.keys(nextCustomErrors).length > 0) {
+            setCustomErrors(nextCustomErrors);
+          }
+          if (hasAssetError) setAssetAdminOpen(true);
+        }
+        if (
+          error.status === 409 &&
+          !machineCodeFieldErrorSet &&
+          error.message.toLowerCase().includes("machine code")
+        ) {
+          form.setError("machineCode", { message: error.message });
         }
       }
       if (error instanceof Error) {
@@ -422,27 +515,59 @@ export function MachineForm({
     }
   }
 
+  function onInvalid() {
+    const errors = form.formState.errors;
+    for (const key of Object.keys(errors) as Array<keyof MachineFormValues>) {
+      if (ASSET_FIELDS.has(key)) {
+        setAssetAdminOpen(true);
+        break;
+      }
+    }
+  }
+
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(handleSubmit)} className="divide-y">
+      <form onSubmit={form.handleSubmit(handleSubmit, onInvalid)} className="divide-y">
         {form.formState.errors.root?.message && (
           <div className="mb-4 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
             {form.formState.errors.root.message}
           </div>
         )}
 
+        {/* Section 1: Identity & Status */}
         <FormSection
-          title="Machine identity"
-          description="Core classification, OEM model, serial identifier, and floor location."
+          title="1. Identity & Status"
+          description="Core machine identifier, CNC classification, OEM details, shop floor bay, and operational status."
         >
+          <FormField
+            control={form.control}
+            name="machineCode"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Machine Code *</FormLabel>
+                <FormControl>
+                  <Input
+                    placeholder="Enter machine code (e.g. VMC-01)"
+                    className="font-mono"
+                    {...field}
+                  />
+                </FormControl>
+                <FormDescription>
+                  Unique identifier for this machine within your company.
+                </FormDescription>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+
           <FormField
             control={form.control}
             name="machineName"
             render={({ field }) => (
-              <FormItem className="sm:col-span-2">
-                <FormLabel>Machine name *</FormLabel>
+              <FormItem>
+                <FormLabel>Machine Name *</FormLabel>
                 <FormControl>
-                  <Input placeholder="VMC Machine 01 (Haas VF-2)" {...field} />
+                  <Input placeholder="VMC-01 (Haas VF-2SS)" {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -451,18 +576,18 @@ export function MachineForm({
 
           <FormField
             control={form.control}
-            name="machineType"
+            name="machineSubtype"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Machine type *</FormLabel>
+                <FormLabel>Machine Sub-Type *</FormLabel>
                 <Select value={field.value} onValueChange={field.onChange}>
                   <FormControl>
                     <SelectTrigger>
-                      <SelectValue placeholder="Select machine type" />
+                      <SelectValue placeholder="Select machine sub-type" />
                     </SelectTrigger>
                   </FormControl>
                   <SelectContent>
-                    {MACHINE_TYPE_OPTIONS.map((opt) => (
+                    {MACHINE_SUBTYPE_OPTIONS.map((opt) => (
                       <SelectItem key={opt.value} value={opt.value}>
                         {opt.label}
                       </SelectItem>
@@ -476,19 +601,18 @@ export function MachineForm({
 
           <FormField
             control={form.control}
-            name="machineCategory"
+            name="operationalStatus"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Category</FormLabel>
+                <FormLabel>Operational Status *</FormLabel>
                 <Select value={field.value} onValueChange={field.onChange}>
                   <FormControl>
                     <SelectTrigger>
-                      <SelectValue placeholder="Optional category" />
+                      <SelectValue placeholder="Select operational status" />
                     </SelectTrigger>
                   </FormControl>
                   <SelectContent>
-                    <SelectItem value="NONE">Unspecified</SelectItem>
-                    {MACHINE_CATEGORY_OPTIONS.map((opt) => (
+                    {MACHINE_OPERATIONAL_STATUS_OPTIONS.map((opt) => (
                       <SelectItem key={opt.value} value={opt.value}>
                         {opt.label}
                       </SelectItem>
@@ -505,10 +629,22 @@ export function MachineForm({
             name="manufacturer"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Manufacturer</FormLabel>
-                <FormControl>
-                  <Input placeholder="Haas / DMG MORI / Makino" {...field} />
-                </FormControl>
+                <FormLabel>Manufacturer (OEM)</FormLabel>
+                <div>
+                  <FormControl>
+                    <Input
+                      list="cnc-suggested-manufacturers"
+                      placeholder="Haas, Makino, DMG MORI, Mazak..."
+                      {...field}
+                    />
+                  </FormControl>
+                  <datalist id="cnc-suggested-manufacturers">
+                    {SUGGESTED_MANUFACTURERS.map((oem) => (
+                      <option key={oem} value={oem} />
+                    ))}
+                  </datalist>
+                </div>
+                <FormDescription>Choose a suggested OEM or type any manufacturer.</FormDescription>
                 <FormMessage />
               </FormItem>
             )}
@@ -521,7 +657,7 @@ export function MachineForm({
               <FormItem>
                 <FormLabel>Model</FormLabel>
                 <FormControl>
-                  <Input placeholder="VF-2SS" {...field} />
+                  <Input placeholder="VF-2SS / DMU 50 3rd Gen" {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -530,45 +666,12 @@ export function MachineForm({
 
           <FormField
             control={form.control}
-            name="serialNumber"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Serial number</FormLabel>
-                <FormControl>
-                  <Input placeholder="SN-VF2SS-8841" {...field} />
-                </FormControl>
-                <FormDescription>Unique within your company when supplied.</FormDescription>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-
-          <FormField
-            control={form.control}
-            name="locationName"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Shop floor / bay</FormLabel>
-                <FormControl>
-                  <Input placeholder="Production Floor 1 — Bay A" {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-
-          <FormField
-            control={form.control}
-            name="description"
+            name="shopFloorBay"
             render={({ field }) => (
               <FormItem className="sm:col-span-2">
-                <FormLabel>Description</FormLabel>
+                <FormLabel>Shop Floor / Bay</FormLabel>
                 <FormControl>
-                  <Textarea
-                    rows={2}
-                    placeholder="Vertical machining center used for aerospace alloy finishing..."
-                    {...field}
-                  />
+                  <Input placeholder="Floor 1 - Bay A / Precision Cell" {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -576,33 +679,31 @@ export function MachineForm({
           />
         </FormSection>
 
+        {/* Section 2: Kinematics & Envelope */}
         <FormSection
-          title="Technical specifications"
-          description="Validated capacity & controller specs (schema v1). Units: mm, RPM, kg, kW."
+          title="2. Kinematics & Envelope"
+          description="Axis capability, working travel envelope (mm), optional table dimensions, and payload limit (kg)."
         >
           <FormField
             control={form.control}
-            name="axes"
+            name="axesConfiguration"
             render={({ field }) => (
-              <FormItem>
-                <FormLabel>Axes</FormLabel>
-                <FormControl>
-                  <Input type="number" min={1} max={12} placeholder="3" {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-
-          <FormField
-            control={form.control}
-            name="spindleMaxRpm"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Max spindle speed (RPM)</FormLabel>
-                <FormControl>
-                  <Input type="number" min={1} placeholder="12000" {...field} />
-                </FormControl>
+              <FormItem className="sm:col-span-2">
+                <FormLabel>Axes Configuration *</FormLabel>
+                <Select value={field.value} onValueChange={field.onChange}>
+                  <FormControl>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select axes configuration" />
+                    </SelectTrigger>
+                  </FormControl>
+                  <SelectContent>
+                    {MACHINE_AXES_OPTIONS.map((opt) => (
+                      <SelectItem key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
                 <FormMessage />
               </FormItem>
             )}
@@ -613,10 +714,15 @@ export function MachineForm({
             name="xTravelMm"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>X travel (mm)</FormLabel>
-                <FormControl>
-                  <Input type="number" step="any" min={0} placeholder="762" {...field} />
-                </FormControl>
+                <FormLabel>X-Axis Travel (mm) *</FormLabel>
+                <div className="relative">
+                  <FormControl>
+                    <Input type="number" min={1} step={1} placeholder="762" className="pr-12" {...field} />
+                  </FormControl>
+                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
+                    mm
+                  </span>
+                </div>
                 <FormMessage />
               </FormItem>
             )}
@@ -627,10 +733,15 @@ export function MachineForm({
             name="yTravelMm"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Y travel (mm)</FormLabel>
-                <FormControl>
-                  <Input type="number" step="any" min={0} placeholder="406" {...field} />
-                </FormControl>
+                <FormLabel>Y-Axis Travel (mm) *</FormLabel>
+                <div className="relative">
+                  <FormControl>
+                    <Input type="number" min={1} step={1} placeholder="406" className="pr-12" {...field} />
+                  </FormControl>
+                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
+                    mm
+                  </span>
+                </div>
                 <FormMessage />
               </FormItem>
             )}
@@ -641,66 +752,15 @@ export function MachineForm({
             name="zTravelMm"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Z travel (mm)</FormLabel>
-                <FormControl>
-                  <Input type="number" step="any" min={0} placeholder="508" {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-
-          <FormField
-            control={form.control}
-            name="toolMagazineCapacity"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Tool magazine capacity</FormLabel>
-                <FormControl>
-                  <Input type="number" min={1} placeholder="30" {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-
-          <FormField
-            control={form.control}
-            name="controllerBrand"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Controller brand</FormLabel>
-                <FormControl>
-                  <Input placeholder="Fanuc / Siemens / Haas" {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-
-          <FormField
-            control={form.control}
-            name="controllerModel"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Controller model</FormLabel>
-                <FormControl>
-                  <Input placeholder="NGC / 840D / 0i-MF" {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-
-          <FormField
-            control={form.control}
-            name="tableSizeMm"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Table size (mm)</FormLabel>
-                <FormControl>
-                  <Input placeholder="914 x 356" {...field} />
-                </FormControl>
+                <FormLabel>Z-Axis Travel (mm) *</FormLabel>
+                <div className="relative">
+                  <FormControl>
+                    <Input type="number" min={1} step={1} placeholder="508" className="pr-12" {...field} />
+                  </FormControl>
+                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
+                    mm
+                  </span>
+                </div>
                 <FormMessage />
               </FormItem>
             )}
@@ -711,10 +771,15 @@ export function MachineForm({
             name="maxWorkpieceWeightKg"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Max workpiece weight (kg)</FormLabel>
-                <FormControl>
-                  <Input type="number" step="any" min={0} placeholder="1361" {...field} />
-                </FormControl>
+                <FormLabel>Max Workpiece Weight (kg) *</FormLabel>
+                <div className="relative">
+                  <FormControl>
+                    <Input type="number" min={1} step={1} placeholder="1361" className="pr-10" {...field} />
+                  </FormControl>
+                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
+                    kg
+                  </span>
+                </div>
                 <FormMessage />
               </FormItem>
             )}
@@ -722,13 +787,18 @@ export function MachineForm({
 
           <FormField
             control={form.control}
-            name="chuckSizeMm"
+            name="tableLengthMm"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Chuck size (mm)</FormLabel>
-                <FormControl>
-                  <Input type="number" step="any" min={0} placeholder="254" {...field} />
-                </FormControl>
+                <FormLabel>Table Length (mm)</FormLabel>
+                <div className="relative">
+                  <FormControl>
+                    <Input type="number" min={1} step={1} placeholder="914" className="pr-12" {...field} />
+                  </FormControl>
+                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
+                    mm
+                  </span>
+                </div>
                 <FormMessage />
               </FormItem>
             )}
@@ -736,102 +806,43 @@ export function MachineForm({
 
           <FormField
             control={form.control}
-            name="swingDiameterMm"
+            name="tableWidthMm"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Swing diameter (mm)</FormLabel>
-                <FormControl>
-                  <Input type="number" step="any" min={0} placeholder="460" {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-
-          <FormField
-            control={form.control}
-            name="maxTurningLengthMm"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Max turning length (mm)</FormLabel>
-                <FormControl>
-                  <Input type="number" step="any" min={0} placeholder="705" {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-
-          <FormField
-            control={form.control}
-            name="wireDiameterMm"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Wire diameter (mm)</FormLabel>
-                <FormControl>
-                  <Input type="number" step="any" min={0} placeholder="0.25" {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-
-          <FormField
-            control={form.control}
-            name="powerRatingKw"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Power rating (kW)</FormLabel>
-                <FormControl>
-                  <Input type="number" step="any" min={0} placeholder="22.4" {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-
-          <FormField
-            control={form.control}
-            name="coolantType"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Coolant type</FormLabel>
-                <FormControl>
-                  <Input placeholder="Through-Spindle / Flood" {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-
-          <FormField
-            control={form.control}
-            name="specNotes"
-            render={({ field }) => (
-              <FormItem className="sm:col-span-2">
-                <FormLabel>Specification remarks</FormLabel>
-                <FormControl>
-                  <Input placeholder="4th-axis rotary table wired" {...field} />
-                </FormControl>
+                <FormLabel>Table Width (mm)</FormLabel>
+                <div className="relative">
+                  <FormControl>
+                    <Input type="number" min={1} step={1} placeholder="457" className="pr-12" {...field} />
+                  </FormControl>
+                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
+                    mm
+                  </span>
+                </div>
                 <FormMessage />
               </FormItem>
             )}
           />
         </FormSection>
 
+        {/* Section 3: Spindle, Tooling & Control */}
         <FormSection
-          title="Installation, warranty & purchase"
-          description="Chronological installation dates, warranty window, and acquisition cost."
+          title="3. Spindle, Tooling & Control"
+          description="Spindle speed, power rating, tool interface taper, ATC pockets, coolant delivery options, and CNC controller."
         >
           <FormField
             control={form.control}
-            name="purchaseDate"
+            name="maxSpindleRpm"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Purchase date</FormLabel>
-                <FormControl>
-                  <Input type="date" {...field} />
-                </FormControl>
+                <FormLabel>Max Spindle Speed (RPM) *</FormLabel>
+                <div className="relative">
+                  <FormControl>
+                    <Input type="number" min={1} step={1} placeholder="12000" className="pr-14" {...field} />
+                  </FormControl>
+                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
+                    RPM
+                  </span>
+                </div>
                 <FormMessage />
               </FormItem>
             )}
@@ -839,13 +850,25 @@ export function MachineForm({
 
           <FormField
             control={form.control}
-            name="purchaseReference"
+            name="spindlePowerKw"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Purchase reference</FormLabel>
-                <FormControl>
-                  <Input placeholder="PO-2024-118" {...field} />
-                </FormControl>
+                <FormLabel>Spindle Power (kW) *</FormLabel>
+                <div className="relative">
+                  <FormControl>
+                    <Input
+                      type="number"
+                      min={0.01}
+                      step="0.01"
+                      placeholder="22.4"
+                      className="pr-12"
+                      {...field}
+                    />
+                  </FormControl>
+                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
+                    kW
+                  </span>
+                </div>
                 <FormMessage />
               </FormItem>
             )}
@@ -853,13 +876,24 @@ export function MachineForm({
 
           <FormField
             control={form.control}
-            name="installationDate"
+            name="spindleTaper"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Installation date</FormLabel>
-                <FormControl>
-                  <Input type="date" {...field} />
-                </FormControl>
+                <FormLabel>Spindle Taper *</FormLabel>
+                <Select value={field.value} onValueChange={field.onChange}>
+                  <FormControl>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select spindle taper" />
+                    </SelectTrigger>
+                  </FormControl>
+                  <SelectContent>
+                    {MACHINE_SPINDLE_TAPER_OPTIONS.map((opt) => (
+                      <SelectItem key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
                 <FormMessage />
               </FormItem>
             )}
@@ -867,13 +901,18 @@ export function MachineForm({
 
           <FormField
             control={form.control}
-            name="commissioningDate"
+            name="atcCapacity"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Commissioning date</FormLabel>
-                <FormControl>
-                  <Input type="date" {...field} />
-                </FormControl>
+                <FormLabel>Tool Magazine (ATC) *</FormLabel>
+                <div className="relative">
+                  <FormControl>
+                    <Input type="number" min={1} step={1} placeholder="30" className="pr-16" {...field} />
+                  </FormControl>
+                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
+                    Pockets
+                  </span>
+                </div>
                 <FormMessage />
               </FormItem>
             )}
@@ -881,13 +920,42 @@ export function MachineForm({
 
           <FormField
             control={form.control}
-            name="warrantyStartDate"
+            name="coolantTypes"
             render={({ field }) => (
-              <FormItem>
-                <FormLabel>Warranty start date</FormLabel>
-                <FormControl>
-                  <Input type="date" {...field} />
-                </FormControl>
+              <FormItem className="sm:col-span-2">
+                <FormLabel>Coolant Delivery Types *</FormLabel>
+                <div
+                  role="group"
+                  aria-label="Coolant Delivery Types"
+                  className="grid gap-2 pt-1 sm:grid-cols-2"
+                >
+                  {MACHINE_COOLANT_OPTIONS.map((opt) => {
+                    const checked = field.value.includes(opt.value);
+                    return (
+                      <label
+                        key={opt.value}
+                        className="flex cursor-pointer items-center gap-2.5 rounded-md border bg-background px-3 py-2 text-sm hover:bg-muted/40"
+                      >
+                        <Checkbox
+                          checked={checked}
+                          onCheckedChange={(nextChecked) => {
+                            const nextSet = new Set<MachineCoolantType>(field.value);
+                            if (nextChecked) {
+                              nextSet.add(opt.value);
+                            } else {
+                              nextSet.delete(opt.value);
+                            }
+                            field.onChange(Array.from(nextSet));
+                          }}
+                        />
+                        <span>{opt.label}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+                <FormDescription>
+                  Select all coolant delivery methods supported on this machine.
+                </FormDescription>
                 <FormMessage />
               </FormItem>
             )}
@@ -895,13 +963,25 @@ export function MachineForm({
 
           <FormField
             control={form.control}
-            name="warrantyEndDate"
+            name="controllerBrand"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Warranty end date</FormLabel>
-                <FormControl>
-                  <Input type="date" {...field} />
-                </FormControl>
+                <FormLabel>Controller Brand</FormLabel>
+                <Select value={field.value} onValueChange={field.onChange}>
+                  <FormControl>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Optional controller brand" />
+                    </SelectTrigger>
+                  </FormControl>
+                  <SelectContent>
+                    <SelectItem value="NONE">Unspecified</SelectItem>
+                    {MACHINE_CONTROLLER_BRAND_OPTIONS.map((opt) => (
+                      <SelectItem key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
                 <FormMessage />
               </FormItem>
             )}
@@ -909,35 +989,12 @@ export function MachineForm({
 
           <FormField
             control={form.control}
-            name="purchaseCost"
+            name="controllerModel"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Purchase cost</FormLabel>
+                <FormLabel>Controller Model</FormLabel>
                 <FormControl>
-                  <Input placeholder="4500000.00" {...field} />
-                </FormControl>
-                <FormDescription>Exact decimal amount (no currency symbol).</FormDescription>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-
-          <FormField
-            control={form.control}
-            name="currencyCode"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Currency code</FormLabel>
-                <FormControl>
-                  <Input
-                    placeholder="INR"
-                    maxLength={3}
-                    value={field.value}
-                    onChange={(event) => field.onChange(event.target.value.toUpperCase())}
-                    onBlur={field.onBlur}
-                    name={field.name}
-                    ref={field.ref}
-                  />
+                  <Input placeholder="NGC / 840D sl / Pro 6 (31i-B)" {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -945,24 +1002,214 @@ export function MachineForm({
           />
         </FormSection>
 
+        {/* Section 4: Commercial Costing */}
         <FormSection
-          title="Notes"
-          description="Additional shop floor or maintenance notes."
+          title="4. Commercial Costing"
+          description="Hourly machine billing/costing rate in INR per hour."
         >
           <FormField
             control={form.control}
-            name="notes"
+            name="hourlyRate"
             render={({ field }) => (
-              <FormItem className="sm:col-span-2">
-                <FormLabel>Notes</FormLabel>
-                <FormControl>
-                  <Textarea rows={3} placeholder="Calibration schedule, tooling notes..." {...field} />
-                </FormControl>
+              <FormItem>
+                <FormLabel>Hourly Machine Rate (₹/hour) *</FormLabel>
+                <div className="relative">
+                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
+                    ₹
+                  </span>
+                  <FormControl>
+                    <Input
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      placeholder="1350"
+                      className="pl-7 pr-14"
+                      {...field}
+                    />
+                  </FormControl>
+                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
+                    /hour
+                  </span>
+                </div>
+                <FormDescription>Enter INR per hour (e.g. 1350 for ₹1,350/hour).</FormDescription>
                 <FormMessage />
               </FormItem>
             )}
           />
         </FormSection>
+
+        {/* Section 5: Asset & Admin (Collapsed by default) */}
+        <div className="py-5">
+          <button
+            type="button"
+            aria-expanded={assetAdminOpen}
+            onClick={() => setAssetAdminOpen((prev) => !prev)}
+            className="flex w-full items-center justify-between rounded-md border bg-muted/30 px-4 py-3 text-left transition-colors hover:bg-muted/50"
+          >
+            <div>
+              <div className="text-sm font-semibold">5. Asset & Admin (Optional)</div>
+              <p className="text-xs text-muted-foreground">
+                Serial number, purchase/install/warranty dates, purchase cost, currency, and setup notes.
+              </p>
+            </div>
+            {assetAdminOpen ? (
+              <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
+            ) : (
+              <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+            )}
+          </button>
+
+          {assetAdminOpen && (
+            <div className="mt-4 grid gap-4 sm:grid-cols-2" data-testid="asset-admin-fields">
+              <FormField
+                control={form.control}
+                name="serialNumber"
+                render={({ field }) => (
+                  <FormItem className="sm:col-span-2">
+                    <FormLabel>Serial Number</FormLabel>
+                    <FormControl>
+                      <Input placeholder="SN-VF2SS-8841" {...field} />
+                    </FormControl>
+                    <FormDescription>
+                      Unique within your company when supplied. Blank values do not conflict.
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="purchaseDate"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Purchase Date</FormLabel>
+                    <FormControl>
+                      <Input type="date" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="installDate"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Install Date</FormLabel>
+                    <FormControl>
+                      <Input type="date" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="warrantyStart"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Warranty Start</FormLabel>
+                    <FormControl>
+                      <Input type="date" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="warrantyEnd"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Warranty End</FormLabel>
+                    <FormControl>
+                      <Input type="date" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="purchaseCost"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Purchase Cost</FormLabel>
+                    <FormControl>
+                      <Input placeholder="4500000" {...field} />
+                    </FormControl>
+                    <FormDescription>Exact decimal amount without currency symbol.</FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="currencyCode"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Currency Code</FormLabel>
+                    <FormControl>
+                      <Input
+                        placeholder="INR"
+                        maxLength={3}
+                        value={field.value}
+                        onChange={(event) => field.onChange(event.target.value.toUpperCase())}
+                        onBlur={field.onBlur}
+                        name={field.name}
+                        ref={field.ref}
+                      />
+                    </FormControl>
+                    <FormDescription>3-letter ISO currency code (e.g. INR, USD, EUR).</FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="notes"
+                render={({ field }) => (
+                  <FormItem className="sm:col-span-2">
+                    <FormLabel>Maintenance / Setup Notes</FormLabel>
+                    <FormControl>
+                      <Textarea
+                        rows={3}
+                        placeholder="Foundation requirements, voltage/air supply, calibration schedule..."
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </div>
+          )}
+        </div>
+
+        {/* Section 6: Custom Specifications */}
+        <CustomSpecificationsSection
+          definitions={resolvedDefinitions}
+          values={customValues}
+          existingValues={initialMachine?.customAttributes ?? {}}
+          errors={customErrors}
+          canManageDefinitions={canManageDefs}
+          onChange={(key, nextVal) => {
+            setCustomValues((prev) => ({ ...prev, [key]: nextVal }));
+            setCustomErrors((prev) => {
+              if (!prev[key]) return prev;
+              const copy = { ...prev };
+              delete copy[key];
+              return copy;
+            });
+          }}
+        />
 
         <div className="flex items-center justify-end gap-2 pt-5">
           <Button type="button" variant="outline" onClick={onCancel} disabled={isSubmitting}>

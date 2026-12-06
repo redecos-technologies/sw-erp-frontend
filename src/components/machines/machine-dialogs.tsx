@@ -23,33 +23,28 @@ import { Textarea } from "@/components/ui/textarea";
 import type {
   CreateMaintenanceRequest,
   MachineMaintenanceDto,
-  MachineStatus,
+  MachineOperationalStatus,
   MaintenanceStatus,
   MaintenanceType,
   UpdateMachineStatusRequest,
   UpdateMaintenanceRequest,
 } from "@/types/api";
 
-const ALLOWED_STATUS_TARGETS: Record<MachineStatus, MachineStatus[]> = {
-  ACTIVE: ["INACTIVE", "UNDER_MAINTENANCE", "BREAKDOWN", "DECOMMISSIONED"],
-  INACTIVE: ["ACTIVE", "UNDER_MAINTENANCE", "DECOMMISSIONED"],
-  UNDER_MAINTENANCE: ["ACTIVE", "INACTIVE", "BREAKDOWN", "DECOMMISSIONED"],
-  BREAKDOWN: ["ACTIVE", "UNDER_MAINTENANCE", "INACTIVE", "DECOMMISSIONED"],
-  DECOMMISSIONED: [],
+const ALLOWED_STATUS_TARGETS: Record<MachineOperationalStatus, MachineOperationalStatus[]> = {
+  ACTIVE: ["MAINTENANCE", "BREAKDOWN"],
+  MAINTENANCE: ["ACTIVE", "BREAKDOWN"],
+  BREAKDOWN: ["ACTIVE", "MAINTENANCE"],
 };
 
-const REASON_REQUIRED_STATUSES = new Set<MachineStatus>([
+const REASON_REQUIRED_STATUSES = new Set<MachineOperationalStatus>([
   "BREAKDOWN",
-  "UNDER_MAINTENANCE",
-  "DECOMMISSIONED",
+  "MAINTENANCE",
 ]);
 
-const STATUS_LABELS: Record<MachineStatus, string> = {
+const STATUS_LABELS: Record<MachineOperationalStatus, string> = {
   ACTIVE: "Active",
-  INACTIVE: "Inactive",
-  UNDER_MAINTENANCE: "Under maintenance",
+  MAINTENANCE: "Maintenance",
   BREAKDOWN: "Breakdown",
-  DECOMMISSIONED: "Decommissioned (Permanent)",
 };
 
 export function ChangeMachineStatusDialog({
@@ -63,38 +58,40 @@ export function ChangeMachineStatusDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   machineName: string;
-  currentStatus: MachineStatus;
+  currentStatus: MachineOperationalStatus;
   isPending: boolean;
   onConfirm: (body: UpdateMachineStatusRequest) => Promise<void>;
 }) {
   const allowedTargets = ALLOWED_STATUS_TARGETS[currentStatus];
-  const [status, setStatus] = useState<MachineStatus>(allowedTargets[0] ?? "ACTIVE");
+  const [operationalStatus, setOperationalStatus] = useState<MachineOperationalStatus>(
+    allowedTargets[0] ?? "ACTIVE",
+  );
   const [reason, setReason] = useState("");
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (open) {
-      setStatus(ALLOWED_STATUS_TARGETS[currentStatus][0] ?? "ACTIVE");
+      setOperationalStatus(ALLOWED_STATUS_TARGETS[currentStatus][0] ?? "ACTIVE");
       setReason("");
       setNotes("");
       setError(null);
     }
   }, [open, currentStatus]);
 
-  const reasonRequired = REASON_REQUIRED_STATUSES.has(status);
+  const reasonRequired = REASON_REQUIRED_STATUSES.has(operationalStatus);
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (reasonRequired && reason.trim() === "") {
-      setError(`Reason is required when transitioning status to ${status}.`);
+      setError(`Reason is required when changing operational status to ${operationalStatus}.`);
       return;
     }
 
     setError(null);
     try {
       await onConfirm({
-        status,
+        operationalStatus,
         ...(reason.trim() ? { reason: reason.trim() } : {}),
         ...(notes.trim() ? { notes: notes.trim() } : {}),
       });
@@ -108,9 +105,9 @@ export function ChangeMachineStatusDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Update machine status</DialogTitle>
+          <DialogTitle>Update operational status</DialogTitle>
           <DialogDescription>
-            Transition lifecycle status for <strong>{machineName}</strong>. All changes are logged in
+            Transition operational status for <strong>{machineName}</strong>. All changes are logged in
             status history.
           </DialogDescription>
         </DialogHeader>
@@ -123,8 +120,11 @@ export function ChangeMachineStatusDialog({
           )}
 
           <div className="space-y-1.5">
-            <Label htmlFor="machine-next-status">New status</Label>
-            <Select value={status} onValueChange={(value) => setStatus(value as MachineStatus)}>
+            <Label htmlFor="machine-next-status">New operational status</Label>
+            <Select
+              value={operationalStatus}
+              onValueChange={(value) => setOperationalStatus(value as MachineOperationalStatus)}
+            >
               <SelectTrigger id="machine-next-status">
                 <SelectValue />
               </SelectTrigger>
@@ -136,11 +136,6 @@ export function ChangeMachineStatusDialog({
                 ))}
               </SelectContent>
             </Select>
-            {status === "DECOMMISSIONED" && (
-              <p className="text-xs text-destructive">
-                Decommissioning is permanent and cannot be restored later.
-              </p>
-            )}
           </div>
 
           <div className="space-y-1.5">

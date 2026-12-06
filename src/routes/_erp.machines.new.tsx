@@ -54,7 +54,7 @@ function NewMachinePage() {
 
       <Section
         title="Machine specification & profile"
-        description="Machine code (MCH-XXXXXX) is generated automatically on save."
+        description="Enter your company's machine code along with capacity specs, installation dates, and acquisition details."
       >
         <div className="p-5">
           <MachineForm

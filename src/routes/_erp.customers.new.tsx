@@ -4,11 +4,11 @@ import { toast } from "sonner";
 
 import { Section, PageHeader } from "@/components/common/page-header";
 import { Unauthorized } from "@/components/common/states";
+import { CustomerForm } from "@/components/customers/customer-form";
 import {
   buildCreateCustomerPayload,
-  CustomerForm,
   type CustomerFormValues,
-} from "@/components/customers/customer-form";
+} from "@/components/customers/customer-form.utils";
 import { useErp } from "@/context/erp-context";
 import { canManageCustomers, useCreateCustomerMutation } from "@/hooks/use-erp-queries";
 
@@ -27,15 +27,10 @@ function NewCustomerPage() {
 
   async function handleSubmit(values: CustomerFormValues) {
     const payload = buildCreateCustomerPayload(values);
-
-    if (!isAuthenticated) {
-      toast.success(`Customer "${payload.customerName}" created (demo)`);
-      void navigate({ to: "/customers" });
-      return;
-    }
-
     const created = await createCustomer.mutateAsync(payload);
-    toast.success(`Customer "${created.customerName}" created (${created.customerCode})`);
+    toast.success(
+      `Customer "${created.customerName}" created (${created.customerCode})${isAuthenticated ? "" : " (demo)"}`,
+    );
     void navigate({ to: "/customers/$customerId", params: { customerId: created.id } });
   }
 
