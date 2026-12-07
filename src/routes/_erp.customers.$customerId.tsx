@@ -67,7 +67,7 @@ function CustomerDetailPage() {
 
   if (!canRead) {
     return (
-      <Unauthorized message="Customer records are visible to Owner, Admin, Planner, and Dispatch roles." />
+      <Unauthorized message="Customer records are visible to Owner, Admin, and Dispatch roles." />
     );
   }
 

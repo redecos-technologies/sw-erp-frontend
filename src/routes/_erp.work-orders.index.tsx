@@ -28,6 +28,7 @@ import { useErp } from "@/context/erp-context";
 import {
   canManageWorkOrders,
   canReadWorkOrders,
+  canViewWorkOrderCustomer,
   useWorkOrdersQuery,
   useWorkOrderSummaryQuery,
 } from "@/hooks/use-erp-queries";
@@ -55,6 +56,7 @@ function WorkOrdersPage() {
 
   const canRead = canReadWorkOrders(role);
   const canManage = canManageWorkOrders(role);
+  const showCustomer = canViewWorkOrderCustomer(role);
 
   const queryParams: ListWorkOrdersQuery = {
     page,
@@ -124,7 +126,11 @@ function WorkOrdersPage() {
             <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
             <Input
               className="pl-8"
-              placeholder="Search WO #, title, customer, PO #, or part #…"
+              placeholder={
+                showCustomer
+                  ? "Search WO #, title, customer, PO #, or part #…"
+                  : "Search WO #, title, or part #…"
+              }
               value={search}
               onChange={(event) => {
                 setSearch(event.target.value);
@@ -238,8 +244,8 @@ function WorkOrdersPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead className="w-[125px]">WO #</TableHead>
-                  <TableHead>Customer & Title</TableHead>
-                  <TableHead>PO #</TableHead>
+                  <TableHead>{showCustomer ? "Customer & Title" : "Order Title"}</TableHead>
+                  {showCustomer && <TableHead>PO #</TableHead>}
                   <TableHead>Order / Part Due</TableHead>
                   <TableHead>Part Priorities</TableHead>
                   <TableHead>Parts</TableHead>
@@ -265,15 +271,19 @@ function WorkOrdersPage() {
                         params={{ workOrderId: wo.id }}
                         className="font-medium hover:underline"
                       >
-                        {wo.title ?? wo.customer.customerName}
+                        {wo.title ?? (showCustomer && wo.customer ? wo.customer.customerName : wo.workOrderNumber)}
                       </Link>
-                      <div className="text-xs text-muted-foreground">
-                        {wo.customer.customerCode} — {wo.customer.customerName}
-                      </div>
+                      {showCustomer && wo.customer && (
+                        <div className="text-xs text-muted-foreground">
+                          {wo.customer.customerCode} — {wo.customer.customerName}
+                        </div>
+                      )}
                     </TableCell>
-                    <TableCell className="font-mono text-xs text-muted-foreground">
-                      {wo.customerPoNumber ?? "—"}
-                    </TableCell>
+                    {showCustomer && (
+                      <TableCell className="font-mono text-xs text-muted-foreground">
+                        {wo.customerPoNumber ?? "—"}
+                      </TableCell>
+                    )}
                     <TableCell className="text-xs">
                       <div>Order: {wo.orderDate}</div>
                       <div className="font-medium">

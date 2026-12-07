@@ -9,7 +9,7 @@ import type { Role } from "@/types/erp";
 const A: Role[] = ["owner", "admin", "planner", "shopfloor", "qc", "dispatch"];
 
 export type NavTarget =
-  | { kind: "path"; to: "/dashboard" | "/calendar" | "/shifts" | "/customers" | "/machines" | "/tools" | "/work-orders" | "/qc" | "/invoices" | "/dispatch" | "/company" | "/users" | "/devices" | "/security" | "/sessions" }
+  | { kind: "path"; to: "/dashboard" | "/calendar" | "/shifts" | "/customers" | "/machines" | "/tools" | "/work-orders" | "/planning" | "/qc" | "/invoices" | "/dispatch" | "/company" | "/users" | "/devices" | "/security" | "/sessions" }
   | { kind: "module"; module: string };
 
 export interface NavItem { title: string; icon: LucideIcon; target: NavTarget; roles: Role[]; badge?: number; badgeTone?: "info" | "warning" }
@@ -27,7 +27,7 @@ export const NAV: NavGroup[] = [
   ] },
   { label: "Manufacturing", items: [
     { title: "Work Orders", icon: ClipboardList, target: p("/work-orders"), roles: A },
-    { title: "Production Planning", icon: Workflow, target: m("planning"), roles: ["admin", "planner"] },
+    { title: "Production Planning", icon: Workflow, target: p("/planning"), roles: ["owner", "admin", "planner"] },
     { title: "Production Batches", icon: Boxes, target: m("batches"), roles: ["owner", "admin", "planner", "shopfloor", "qc"] },
     { title: "Shop Floor", icon: Factory, target: m("shop-floor"), roles: ["admin", "planner", "shopfloor"] },
     { title: "Machine Schedule", icon: GanttChart, target: m("machine-schedule"), roles: ["owner", "admin", "planner", "shopfloor"] },
@@ -35,7 +35,7 @@ export const NAV: NavGroup[] = [
     { title: "Quality Control", icon: ShieldCheck, target: p("/qc"), roles: ["owner", "admin", "qc"] },
   ] },
   { label: "Master Data", items: [
-    { title: "Customers", icon: Users, target: p("/customers"), roles: ["owner", "admin", "planner", "dispatch"] },
+    { title: "Customers", icon: Users, target: p("/customers"), roles: ["owner", "admin", "dispatch"] },
     { title: "Suppliers", icon: Truck, target: m("suppliers"), roles: ["owner", "admin"] },
     { title: "Employees", icon: UserSquare, target: m("employees"), roles: ["owner", "admin", "planner"] },
     { title: "Machines", icon: Cpu, target: p("/machines"), roles: ["owner", "admin", "planner"] },

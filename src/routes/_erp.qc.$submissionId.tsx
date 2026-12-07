@@ -50,6 +50,7 @@ function QcInspectionDetailPage() {
 
   const canRead = canReadQc(role);
   const canInspect = canPerformQcInspection(role);
+  const showCustomer = role === "owner" || role === "admin" || role === "dispatch";
 
   const detailQuery = useQcSubmissionDetailQuery(submissionId);
   const inspectPiece = useInspectQcPieceMutation(submissionId);
@@ -120,7 +121,11 @@ function QcInspectionDetailPage() {
           </Link>
         }
         title={`${submission.partNumber} · ${submission.partDescription}`}
-        description={`${submission.workOrderNumber} · ${submission.customerCode} — ${submission.customerName}`}
+        description={
+          showCustomer && submission.customerCode && submission.customerName
+            ? `${submission.workOrderNumber} · ${submission.customerCode} — ${submission.customerName}`
+            : submission.workOrderNumber
+        }
         actions={<StatusBadge status={submission.qcStatus} />}
       />
 
@@ -193,9 +198,11 @@ function QcInspectionDetailPage() {
 
           <div className="space-y-3">
             <dl className="divide-y">
-              <DetailRow label="Customer">
-                {submission.customerCode} — {submission.customerName}
-              </DetailRow>
+              {showCustomer && submission.customerCode && submission.customerName && (
+                <DetailRow label="Customer">
+                  {submission.customerCode} — {submission.customerName}
+                </DetailRow>
+              )}
               <DetailRow label="Order Required Qty">
                 {submission.totalQuantity} {submission.unitOfMeasure}
               </DetailRow>

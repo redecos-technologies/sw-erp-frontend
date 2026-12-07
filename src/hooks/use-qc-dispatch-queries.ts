@@ -78,10 +78,25 @@ export {
 export function useQcSubmissionsQuery(queryParams: ListQcSubmissionsQuery = {}) {
   const { isAuthenticated, role } = useErp();
   const canRead = canReadQc(role);
+  const showCustomer = role === "owner" || role === "admin" || role === "dispatch";
   return useQuery({
-    queryKey: [...qcDispatchKeys.qcList(queryParams), isAuthenticated ? "live" : "demo"],
-    queryFn: () =>
-      isAuthenticated ? qcApi.listSubmissions(queryParams) : listQcSubmissions(queryParams),
+    queryKey: [...qcDispatchKeys.qcList(queryParams), isAuthenticated ? "live" : "demo", role],
+    queryFn: async () => {
+      if (isAuthenticated) {
+        return qcApi.listSubmissions(queryParams);
+      }
+      const demo = await listQcSubmissions(queryParams);
+      if (showCustomer) return demo;
+      return {
+        ...demo,
+        items: demo.items.map((item) => ({
+          ...item,
+          customerId: null,
+          customerCode: null,
+          customerName: null,
+        })),
+      };
+    },
     enabled: canRead,
     placeholderData: (prev) => prev,
   });
@@ -100,12 +115,22 @@ export function useQcSummaryQuery() {
 export function useQcSubmissionDetailQuery(submissionId: string) {
   const { isAuthenticated, role } = useErp();
   const canRead = canReadQc(role);
+  const showCustomer = role === "owner" || role === "admin" || role === "dispatch";
   return useQuery({
-    queryKey: [...qcDispatchKeys.qcDetail(submissionId), isAuthenticated ? "live" : "demo"],
-    queryFn: () =>
-      isAuthenticated
-        ? qcApi.getSubmissionDetail(submissionId)
-        : getQcSubmissionDetail(submissionId),
+    queryKey: [...qcDispatchKeys.qcDetail(submissionId), isAuthenticated ? "live" : "demo", role],
+    queryFn: async () => {
+      if (isAuthenticated) {
+        return qcApi.getSubmissionDetail(submissionId);
+      }
+      const demo = await getQcSubmissionDetail(submissionId);
+      if (!demo || showCustomer) return demo;
+      return {
+        ...demo,
+        customerId: null,
+        customerCode: null,
+        customerName: null,
+      };
+    },
     enabled: canRead && Boolean(submissionId),
   });
 }

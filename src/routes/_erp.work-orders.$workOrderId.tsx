@@ -31,6 +31,7 @@ import { useErp } from "@/context/erp-context";
 import {
   canManageWorkOrders,
   canReadWorkOrders,
+  canViewWorkOrderCustomer,
   useAddWorkOrderPartMutation,
   useCancelWorkOrderMutation,
   useCustomersQuery,
@@ -70,6 +71,7 @@ function WorkOrderDetailPage() {
 
   const canRead = canReadWorkOrders(role);
   const canManage = canManageWorkOrders(role);
+  const showCustomer = canViewWorkOrderCustomer(role);
 
   const woQuery = useWorkOrderQuery(workOrderId);
   const customersQuery = useCustomersQuery({ status: "ACTIVE", limit: 100 });
@@ -198,10 +200,12 @@ function WorkOrderDetailPage() {
             Work Orders
           </Link>
         }
-        title={`${workOrder.workOrderNumber} · ${workOrder.title ?? workOrder.customer.customerName}`}
+        title={`${workOrder.workOrderNumber} · ${workOrder.title ?? (showCustomer && workOrder.customer ? workOrder.customer.customerName : "Work Order")}`}
         description={[
-          `${workOrder.customer.customerCode} — ${workOrder.customer.customerName}`,
-          workOrder.customerPoNumber ? `PO: ${workOrder.customerPoNumber}` : null,
+          showCustomer && workOrder.customer
+            ? `${workOrder.customer.customerCode} — ${workOrder.customer.customerName}`
+            : null,
+          showCustomer && workOrder.customerPoNumber ? `PO: ${workOrder.customerPoNumber}` : null,
           workOrder.dueDate ? `Order Ref Due: ${workOrder.dueDate}` : null,
         ]
           .filter(Boolean)
@@ -247,25 +251,31 @@ function WorkOrderDetailPage() {
 
         <TabsContent value="overview" className="mt-4">
           <div className="grid gap-4 lg:grid-cols-2">
-            <Section title="Order identity & customer">
+            <Section title={showCustomer ? "Order identity & customer" : "Order identity"}>
               <dl className="px-4 py-1">
                 <DetailRow label="Work Order #">
                   <span className="font-mono">{workOrder.workOrderNumber}</span>
                 </DetailRow>
-                <DetailRow label="Customer">
-                  <Link
-                    to="/customers/$customerId"
-                    params={{ customerId: workOrder.customer.id }}
-                    className="text-primary hover:underline"
-                  >
-                    {workOrder.customer.customerCode} — {workOrder.customer.customerName}
-                  </Link>
-                </DetailRow>
+                {showCustomer && workOrder.customer && (
+                  <DetailRow label="Customer">
+                    <Link
+                      to="/customers/$customerId"
+                      params={{ customerId: workOrder.customer.id }}
+                      className="text-primary hover:underline"
+                    >
+                      {workOrder.customer.customerCode} — {workOrder.customer.customerName}
+                    </Link>
+                  </DetailRow>
+                )}
                 <DetailRow label="Title">{workOrder.title ?? "—"}</DetailRow>
-                <DetailRow label="Customer PO #">
-                  <span className="font-mono">{workOrder.customerPoNumber ?? "—"}</span>
-                </DetailRow>
-                <DetailRow label="Customer PO Date">{workOrder.customerPoDate ?? "—"}</DetailRow>
+                {showCustomer && (
+                  <>
+                    <DetailRow label="Customer PO #">
+                      <span className="font-mono">{workOrder.customerPoNumber ?? "—"}</span>
+                    </DetailRow>
+                    <DetailRow label="Customer PO Date">{workOrder.customerPoDate ?? "—"}</DetailRow>
+                  </>
+                )}
                 <DetailRow label="Order Date">{workOrder.orderDate}</DetailRow>
                 <DetailRow label="Order Ref Due Date">{workOrder.dueDate ?? "—"}</DetailRow>
                 <DetailRow label="Notes">{workOrder.notes ?? "—"}</DetailRow>

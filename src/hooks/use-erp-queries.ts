@@ -437,7 +437,7 @@ export function useChangePasswordMutation() {
   });
 }
 
-const CUSTOMER_READ_ROLES: readonly Role[] = ["owner", "admin", "planner", "dispatch"];
+const CUSTOMER_READ_ROLES: readonly Role[] = ["owner", "admin", "dispatch"];
 const CUSTOMER_WRITE_ROLES: readonly Role[] = ["owner", "admin"];
 
 export function canReadCustomers(role: Role): boolean {
@@ -1062,11 +1062,14 @@ export function canReadMachineFilterSets(role: Role, permissions?: readonly stri
   return true;
 }
 
+const MACHINE_FILTER_SET_MANAGE_ROLES: readonly Role[] = ["owner", "admin", "planner"];
+
 export function canManageMachineFilterSets(role: Role, permissions?: readonly string[]): boolean {
-  if (!MACHINE_MANAGE_ROLES.includes(role)) return false;
-  if (permissions && permissions.length > 0 && permissions.includes("machine:create")) {
+  if (!MACHINE_FILTER_SET_MANAGE_ROLES.includes(role)) return false;
+  if (permissions && permissions.length > 0) {
     return (
-      permissions.includes("machine_filter_set:manage") || permissions.includes("machine:update")
+      permissions.includes("machine_filter_set:manage") ||
+      (role !== "planner" && permissions.includes("machine:update"))
     );
   }
   return true;
@@ -1639,6 +1642,7 @@ const WORK_ORDER_READ_ROLES: Role[] = [
   "dispatch",
 ];
 const WORK_ORDER_MANAGE_ROLES: Role[] = ["owner", "admin"];
+const WORK_ORDER_CUSTOMER_VISIBLE_ROLES: Role[] = ["owner", "admin", "dispatch"];
 
 export function canReadWorkOrders(role: Role): boolean {
   return WORK_ORDER_READ_ROLES.includes(role);
@@ -1648,7 +1652,14 @@ export function canManageWorkOrders(role: Role): boolean {
   return WORK_ORDER_MANAGE_ROLES.includes(role);
 }
 
-function filterDemoWorkOrders(query: ListWorkOrdersQuery): WorkOrderListResponse {
+export function canViewWorkOrderCustomer(role: Role): boolean {
+  return WORK_ORDER_CUSTOMER_VISIBLE_ROLES.includes(role);
+}
+
+function filterDemoWorkOrders(
+  query: ListWorkOrdersQuery,
+  includeCustomerData: boolean,
+): WorkOrderListResponse {
   const page = query.page ?? 1;
   const limit = query.limit ?? 20;
   const search = query.search?.trim().toLowerCase() ?? "";
@@ -1658,7 +1669,7 @@ function filterDemoWorkOrders(query: ListWorkOrdersQuery): WorkOrderListResponse
   const filtered = DEMO_WORK_ORDERS.filter((wo) => {
     if (query.status && query.status !== "ALL" && wo.status !== query.status) return false;
     if (query.priority && !wo.parts.some((p) => p.priority === query.priority)) return false;
-    if (query.customerId && wo.customerId !== query.customerId) return false;
+    if (includeCustomerData && query.customerId && wo.customerId !== query.customerId) return false;
     if (
       (query.dueFrom || query.dueTo) &&
       !wo.parts.some((p) => {
@@ -1673,8 +1684,7 @@ function filterDemoWorkOrders(query: ListWorkOrdersQuery): WorkOrderListResponse
       const hay = [
         wo.workOrderNumber,
         wo.title ?? "",
-        wo.customerPoNumber ?? "",
-        wo.customer.customerName,
+        ...(includeCustomerData ? [wo.customerPoNumber ?? "", wo.customer?.customerName ?? ""] : []),
         ...wo.parts.map((p) => p.partNumber),
       ]
         .join(" ")
@@ -1707,10 +1717,10 @@ function filterDemoWorkOrders(query: ListWorkOrdersQuery): WorkOrderListResponse
     return {
       id: wo.id,
       workOrderNumber: wo.workOrderNumber,
-      customerId: wo.customerId,
-      customer: wo.customer,
+      customerId: includeCustomerData ? wo.customerId : null,
+      customer: includeCustomerData ? wo.customer : null,
       title: wo.title,
-      customerPoNumber: wo.customerPoNumber,
+      customerPoNumber: includeCustomerData ? wo.customerPoNumber : null,
       orderDate: wo.orderDate,
       dueDate: wo.dueDate,
       status: wo.status,
@@ -1749,6 +1759,7 @@ function buildDemoWorkOrderSummary(): WorkOrderSummaryDto {
 export function useWorkOrdersQuery(queryParams: ListWorkOrdersQuery = {}) {
   const { isAuthenticated, role } = useErp();
   const canRead = canReadWorkOrders(role);
+  const includeCustomerData = canViewWorkOrderCustomer(role);
   const query = useQuery<WorkOrderListResponse>({
     queryKey: erpKeys.workOrders(queryParams),
     queryFn: () => workOrdersApi.list(queryParams),
@@ -1759,7 +1770,7 @@ export function useWorkOrdersQuery(queryParams: ListWorkOrdersQuery = {}) {
   if (!isAuthenticated) {
     return {
       ...query,
-      data: filterDemoWorkOrders(queryParams),
+      data: filterDemoWorkOrders(queryParams, includeCustomerData),
       isLoading: false,
       isError: false,
       error: null,
@@ -1792,6 +1803,7 @@ export function useWorkOrderSummaryQuery() {
 export function useWorkOrderQuery(workOrderId: string) {
   const { isAuthenticated, role } = useErp();
   const canRead = canReadWorkOrders(role);
+  const includeCustomerData = canViewWorkOrderCustomer(role);
   const query = useQuery<WorkOrderDetailDto>({
     queryKey: erpKeys.workOrder(workOrderId),
     queryFn: () => workOrdersApi.getById(workOrderId),
@@ -1799,9 +1811,20 @@ export function useWorkOrderQuery(workOrderId: string) {
   });
 
   if (!isAuthenticated) {
+    const demoWo = DEMO_WORK_ORDERS.find((wo) => wo.id === workOrderId);
+    const redactedDemoWo =
+      demoWo && !includeCustomerData
+        ? {
+            ...demoWo,
+            customerId: null,
+            customer: null,
+            customerPoNumber: null,
+            customerPoDate: null,
+          }
+        : demoWo;
     return {
       ...query,
-      data: DEMO_WORK_ORDERS.find((wo) => wo.id === workOrderId),
+      data: redactedDemoWo,
       isLoading: false,
       isError: false,
       error: null,
@@ -1868,6 +1891,7 @@ export function useReleaseWorkOrderMutation() {
     onSuccess: (_data, { workOrderId }) => {
       void queryClient.invalidateQueries({ queryKey: ["erp", "work-orders"] });
       void queryClient.invalidateQueries({ queryKey: erpKeys.workOrder(workOrderId) });
+      void queryClient.invalidateQueries({ queryKey: ["erp", "production-plans"] });
     },
   });
 }
@@ -1880,6 +1904,7 @@ export function useCancelWorkOrderMutation() {
     onSuccess: (_data, { workOrderId }) => {
       void queryClient.invalidateQueries({ queryKey: ["erp", "work-orders"] });
       void queryClient.invalidateQueries({ queryKey: erpKeys.workOrder(workOrderId) });
+      void queryClient.invalidateQueries({ queryKey: ["erp", "production-plans"] });
     },
   });
 }

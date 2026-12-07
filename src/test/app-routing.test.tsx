@@ -59,6 +59,7 @@ describe("App routing", () => {
     it("matches QC Management, Invoices, and Dispatch routes", () => {
       const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
 
+      expect(router.matchRoutes("/planning").at(-1)?.routeId).toBe("/_erp/planning/");
       expect(router.matchRoutes("/qc").at(-1)?.routeId).toBe("/_erp/qc/");
       expect(router.matchRoutes("/qc/qc-sub-1").at(-1)?.routeId).toBe("/_erp/qc/$submissionId");
 

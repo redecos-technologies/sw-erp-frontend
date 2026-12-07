@@ -56,6 +56,7 @@ function QcDashboardPage() {
 
   const canRead = canReadQc(role);
   const canInspect = canPerformQcInspection(role);
+  const showCustomer = role === "owner" || role === "admin" || role === "dispatch";
 
   const queryParams: ListQcSubmissionsQuery = {
     page,
@@ -134,7 +135,11 @@ function QcDashboardPage() {
             <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
             <Input
               className="pl-8"
-              placeholder="Search WO #, part #, description, or customer…"
+              placeholder={
+                showCustomer
+                  ? "Search WO #, part #, description, or customer…"
+                  : "Search WO #, part #, or description…"
+              }
               value={search}
               onChange={(event) => {
                 setSearch(event.target.value);
@@ -212,7 +217,9 @@ function QcDashboardPage() {
                     <TableRow key={item.id}>
                       <TableCell>
                         <div className="font-mono text-xs font-medium">{item.workOrderNumber}</div>
-                        <div className="text-xs text-muted-foreground">{item.customerName}</div>
+                        {showCustomer && item.customerName && (
+                          <div className="text-xs text-muted-foreground">{item.customerName}</div>
+                        )}
                       </TableCell>
                       <TableCell className="font-mono text-xs font-medium">
                         {item.partNumber}

@@ -284,8 +284,26 @@ async function parseErrorResponse(res: Response): Promise<ApiError> {
 
   if (Array.isArray(details)) {
     fieldErrors = details;
-  } else if (details && typeof details === "object" && "code" in details && typeof details.code === "string") {
-    code = details.code;
+  } else if (details && typeof details === "object") {
+    if ("code" in details && typeof details.code === "string") {
+      code = details.code;
+    } else {
+      const mapped: ApiValidationDetail[] = [];
+      let allStringArrays = true;
+      for (const [key, val] of Object.entries(details as Record<string, unknown>)) {
+        if (Array.isArray(val) && val.length > 0 && val.every((item) => typeof item === "string")) {
+          for (const msg of val) {
+            mapped.push({ path: key, message: msg });
+          }
+        } else {
+          allStringArrays = false;
+          break;
+        }
+      }
+      if (allStringArrays && mapped.length > 0) {
+        fieldErrors = mapped;
+      }
+    }
   }
 
   return new ApiError(message, res.status, { code, fieldErrors, details });
@@ -387,6 +405,20 @@ async function requestEnvelope<T>(path: string, options: RequestOptions = {}): P
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const envelope = await requestEnvelope<T>(path, options);
   return envelope.data;
+}
+
+export function erpRequest<T>(
+  path: string,
+  options: Omit<RequestOptions, "auth"> = {},
+): Promise<T> {
+  return request<T>(path, { ...options, auth: "erp" });
+}
+
+export function erpRequestEnvelope<T>(
+  path: string,
+  options: Omit<RequestOptions, "auth"> = {},
+): Promise<ApiSuccessEnvelope<T>> {
+  return requestEnvelope<T>(path, { ...options, auth: "erp" });
 }
 
 async function executeRefreshRequest(): Promise<RefreshResponse> {

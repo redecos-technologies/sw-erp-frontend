@@ -178,7 +178,7 @@ export async function listQcSubmissions(
         item.workOrderNumber,
         item.partNumber,
         item.partDescription,
-        item.customerName,
+        ...(item.customerName ? [item.customerName] : []),
       ]
         .join(" ")
         .toLowerCase();

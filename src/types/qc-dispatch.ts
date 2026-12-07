@@ -53,9 +53,9 @@ export interface QcSubmissionRecord {
   id: string;
   workOrderId: string;
   workOrderNumber: string;
-  customerId: string;
-  customerCode: string;
-  customerName: string;
+  customerId: string | null;
+  customerCode: string | null;
+  customerName: string | null;
   workOrderPartId: string;
   partNumber: string;
   partDescription: string;
@@ -178,9 +178,9 @@ export interface InvoiceEligiblePart {
   qcSubmissionId: string;
   workOrderId: string;
   workOrderNumber: string;
-  customerId: string;
-  customerCode: string;
-  customerName: string;
+  customerId: string | null;
+  customerCode: string | null;
+  customerName: string | null;
   workOrderPartId: string;
   partNumber: string;
   partDescription: string;
