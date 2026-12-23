@@ -15,6 +15,7 @@ import {
   canSearchEligibleMachines,
   canWriteProductionPlans,
 } from "@/hooks/use-production-plan-queries";
+import { canAccessShopFloorWorkspace } from "@/hooks/use-shop-floor-queries";
 
 describe("user management permissions", () => {
   it("Owner can manage Admin accounts", () => expect(canManage("owner", { role: "admin" })).toBe(true));
@@ -110,6 +111,37 @@ describe("Stage 3C Production Planning permissions & navigation", () => {
     for (const r of ["shopfloor", "qc", "dispatch"] as const) {
       const mfg = navForRole(r).find((g) => g.label === "Manufacturing");
       expect(mfg?.items.some((i) => i.title === "Production Planning")).toBe(false);
+    }
+  });
+
+  it("exposes Shop Floor entry at /shop-floor and enforces shop_floor:execute + production_batch:read across roles", () => {
+    expect(
+      canAccessShopFloorWorkspace("owner", ["shop_floor:execute", "production_batch:read"]),
+    ).toBe(true);
+    expect(
+      canAccessShopFloorWorkspace("admin", ["shop_floor:execute", "production_batch:read"]),
+    ).toBe(true);
+    expect(
+      canAccessShopFloorWorkspace("shopfloor", ["shop_floor:execute", "production_batch:read"]),
+    ).toBe(true);
+    expect(
+      canAccessShopFloorWorkspace("planner", ["production_batch:read", "production_plan:read"]),
+    ).toBe(false);
+    expect(canAccessShopFloorWorkspace("qc", ["production_batch:read", "qc:read"])).toBe(false);
+    expect(canAccessShopFloorWorkspace("dispatch", ["production_batch:read", "dispatch:bill"])).toBe(
+      false,
+    );
+
+    for (const r of ["owner", "admin", "shopfloor"] as const) {
+      const mfg = navForRole(r).find((g) => g.label === "Manufacturing");
+      const entry = mfg?.items.find((i) => i.title === "Shop Floor");
+      expect(entry).toBeTruthy();
+      expect(hrefOf(entry!.target)).toBe("/shop-floor");
+    }
+
+    for (const r of ["planner", "qc", "dispatch"] as const) {
+      const mfg = navForRole(r).find((g) => g.label === "Manufacturing");
+      expect(mfg?.items.some((i) => i.title === "Shop Floor")).toBe(false);
     }
   });
 });

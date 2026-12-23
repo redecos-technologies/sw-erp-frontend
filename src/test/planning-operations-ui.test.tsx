@@ -21,6 +21,12 @@ if (typeof HTMLElement !== "undefined") {
 }
 
 const hoisted = vi.hoisted(() => ({
+  navigate: vi.fn(),
+  routeParams: {
+    planId: "plan-ops-1",
+    revId: "rev-draft-1",
+    operationId: "op-1",
+  },
   erpState: {
     isAuthenticated: true,
     role: "planner" as "owner" | "admin" | "planner" | "shopfloor" | "qc" | "dispatch",
@@ -44,16 +50,24 @@ vi.mock("@/context/erp-context", () => ({
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: Record<string, unknown>) => ({
     options,
-    useParams: () => ({ planId: "plan-ops-1" }),
+    useParams: () => hoisted.routeParams,
   }),
-  useNavigate: () => vi.fn(),
+  useNavigate: () => hoisted.navigate,
   Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
 }));
 
 import { Route as PlanDetailRoute } from "@/routes/_erp.planning.$planId";
+import { Route as NewOperationRoute } from "@/routes/_erp.planning.$planId_.revisions.$revId.operations.new";
+import { Route as EditOperationRoute } from "@/routes/_erp.planning.$planId_.revisions.$revId.operations.$operationId.edit";
 
 const PlanDetailPage = (
   PlanDetailRoute as unknown as { options: { component: () => ReactNode } }
+).options.component;
+const NewOperationPage = (
+  NewOperationRoute as unknown as { options: { component: () => ReactNode } }
+).options.component;
+const EditOperationPage = (
+  EditOperationRoute as unknown as { options: { component: () => ReactNode } }
 ).options.component;
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -70,6 +84,17 @@ function renderPlanDetailPage() {
   return render(
     <QueryClientProvider client={queryClient}>
       <PlanDetailPage />
+    </QueryClientProvider>,
+  );
+}
+
+function renderOperationWorkspace(mode: "create" | "edit") {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      {mode === "create" ? <NewOperationPage /> : <EditOperationPage />}
     </QueryClientProvider>,
   );
 }
@@ -283,6 +308,8 @@ describe("Stage 3D Part 2B — Production Operation Builder UI", () => {
 
   beforeEach(() => {
     setAccessToken("test-planner-jwt");
+    hoisted.navigate.mockReset();
+    hoisted.routeParams = { planId: "plan-ops-1", revId: "rev-draft-1", operationId: "op-1" };
     hoisted.erpState = {
       isAuthenticated: true,
       role: "planner",
@@ -372,7 +399,7 @@ describe("Stage 3D Part 2B — Production Operation Builder UI", () => {
     });
     globalThis.fetch = fetchMock;
 
-    renderPlanDetailPage();
+    const planRender = renderPlanDetailPage();
 
     await waitFor(() => {
       expect(screen.getByText("No operations defined")).toBeInTheDocument();
@@ -382,8 +409,19 @@ describe("Stage 3D Part 2B — Production Operation Builder UI", () => {
       screen.queryByRole("button", { name: /create batch|reserve batch/i }),
     ).not.toBeInTheDocument();
 
-    // Open Add Operation dialog & test client validation errors
+    // Clicking Add First Operation navigates to the dedicated full-page new operation route
     fireEvent.click(screen.getByRole("button", { name: /add first operation/i }));
+    expect(hoisted.navigate).toHaveBeenCalledWith({
+      to: "/planning/$planId/revisions/$revId/operations/new",
+      params: { planId: "plan-ops-1", revId: "rev-draft-1" },
+    });
+    planRender.unmount();
+
+    // Mount dedicated Add Operation workspace & verify client validation errors
+    const createView = renderOperationWorkspace("create");
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Operation Name \*/i)).toBeInTheDocument();
+    });
     fireEvent.click(screen.getByRole("button", { name: /^add operation$/i }));
     await waitFor(() => {
       expect(screen.getByText("Operation name is required.")).toBeInTheDocument();
@@ -427,12 +465,18 @@ describe("Stage 3D Part 2B — Production Operation Builder UI", () => {
     fireEvent.click(screen.getByRole("button", { name: /^add operation$/i }));
 
     await waitFor(() => {
-      expect(screen.getByText("CNC Finish Bore")).toBeInTheDocument();
+      expect(hoisted.navigate).toHaveBeenCalledWith({
+        to: "/planning/$planId",
+        params: { planId: "plan-ops-1" },
+      });
     });
-    expect(screen.getByText("READY")).toBeInTheDocument();
+    createView.unmount();
 
     // Now add a NON_CNC_MANUAL operation without CNC program number
-    fireEvent.click(screen.getByRole("button", { name: /^add operation$/i }));
+    const manualCreateView = renderOperationWorkspace("create");
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Operation Category \*/i)).toBeInTheDocument();
+    });
     selectOption(/Operation Category \*/i, /Manual \/ Non-CNC/i);
     fireEvent.change(screen.getByLabelText(/Operation Name \*/i), {
       target: { value: "Hand Deburr & Edge Break" },
@@ -444,8 +488,17 @@ describe("Stage 3D Part 2B — Production Operation Builder UI", () => {
     fireEvent.click(screen.getByRole("button", { name: /^add operation$/i }));
 
     await waitFor(() => {
+      expect(opsState.some((o) => o.operationName === "Hand Deburr & Edge Break")).toBe(true);
+    });
+    manualCreateView.unmount();
+
+    // Returning to Plan Detail displays both created operations cleanly
+    renderPlanDetailPage();
+    await waitFor(() => {
+      expect(screen.getByText("CNC Finish Bore")).toBeInTheDocument();
       expect(screen.getByText("Hand Deburr & Edge Break")).toBeInTheDocument();
     });
+    expect(screen.getAllByText("READY")).toHaveLength(2);
     expect(screen.getByText("Non-CNC Manual")).toBeInTheDocument();
   });
 
@@ -517,7 +570,7 @@ describe("Stage 3D Part 2B — Production Operation Builder UI", () => {
     });
     globalThis.fetch = fetchMock;
 
-    renderPlanDetailPage();
+    const planRender = renderPlanDetailPage();
 
     await waitFor(() => {
       expect(screen.getByText("Rough Mill")).toBeInTheDocument();
@@ -531,12 +584,29 @@ describe("Stage 3D Part 2B — Production Operation Builder UI", () => {
     });
     fireEvent.click(screen.getAllByRole("button", { name: /^Close$/i })[0]!);
 
-    // Edit OP-010
+    // Edit OP-010 navigates to full-page edit route
     fireEvent.click(screen.getByRole("button", { name: "Edit OP-010" }));
+    expect(hoisted.navigate).toHaveBeenCalledWith({
+      to: "/planning/$planId/revisions/$revId/operations/$operationId/edit",
+      params: { planId: "plan-ops-1", revId: "rev-draft-1", operationId: "op-1" },
+    });
+    planRender.unmount();
+
+    const editView = renderOperationWorkspace("edit");
+    await waitFor(() => {
+      expect(screen.getByDisplayValue("Rough Mill")).toBeInTheDocument();
+    });
     fireEvent.change(screen.getByLabelText(/Operation Name \*/i), {
       target: { value: "Rough & Semi-Finish Mill" },
     });
     fireEvent.click(screen.getByRole("button", { name: /save operation/i }));
+    await waitFor(() => {
+      expect(opsState[0]!.operationName).toBe("Rough & Semi-Finish Mill");
+    });
+    editView.unmount();
+
+    // Render Plan Detail again and confirm refreshed operation + reorder + delete
+    renderPlanDetailPage();
     await waitFor(() => {
       expect(screen.getByText("Rough & Semi-Finish Mill")).toBeInTheDocument();
     });

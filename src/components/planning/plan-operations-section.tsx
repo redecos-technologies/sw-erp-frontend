@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
 import {
   AlertTriangle,
   ArrowDown,
@@ -20,7 +21,6 @@ import { StatusBadge } from "@/components/common/status-badge";
 import {
   DeleteOperationDialog,
   OperationDetailDialog,
-  OperationFormDialog,
 } from "@/components/planning/operation-dialogs";
 import { OperationToolRequirementsPanel } from "@/components/planning/operation-tool-requirements-panel";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -36,10 +36,8 @@ import {
 } from "@/components/ui/table";
 import {
   normalizeProductionPlanApiError,
-  useAddOperationMutation,
   useRemoveOperationMutation,
   useReorderOperationsMutation,
-  useUpdateOperationMutation,
 } from "@/hooks/use-production-plan-queries";
 import { cn } from "@/lib/utils";
 import type {
@@ -71,18 +69,30 @@ export function PlanOperationsSection({
     | null
     | undefined;
 }) {
-  const addOpMutation = useAddOperationMutation();
-  const updateOpMutation = useUpdateOperationMutation();
+  const navigate = useNavigate();
   const removeOpMutation = useRemoveOperationMutation();
   const reorderOpsMutation = useReorderOperationsMutation();
 
-  const [formOpen, setFormOpen] = useState(false);
-  const [formMode, setFormMode] = useState<"create" | "edit">("create");
-  const [editingOp, setEditingOp] = useState<ProductionOperationDto | null>(null);
   const [viewingOp, setViewingOp] = useState<ProductionOperationDto | null>(null);
   const [deletingOp, setDeletingOp] = useState<ProductionOperationDto | null>(null);
   const [expandedToolOpIds, setExpandedToolOpIds] = useState<Record<string, boolean>>({});
   const [reorderError, setReorderError] = useState<string | null>(null);
+
+  const openNewOperationPage = () => {
+    if (!revision) return;
+    void navigate({
+      to: "/planning/$planId/revisions/$revId/operations/new",
+      params: { planId, revId: revision.id },
+    });
+  };
+
+  const openEditOperationPage = (operationId: string) => {
+    if (!revision) return;
+    void navigate({
+      to: "/planning/$planId/revisions/$revId/operations/$operationId/edit",
+      params: { planId, revId: revision.id, operationId },
+    });
+  };
 
   useEffect(() => {
     if (!focusTarget?.operationId) return;
@@ -155,11 +165,7 @@ export function PlanOperationsSection({
           <Button
             type="button"
             size="sm"
-            onClick={() => {
-              setFormMode("create");
-              setEditingOp(null);
-              setFormOpen(true);
-            }}
+            onClick={openNewOperationPage}
           >
             <Plus className="mr-1.5 size-4" />
             Add Operation
@@ -214,11 +220,7 @@ export function PlanOperationsSection({
                     <Button
                       type="button"
                       size="sm"
-                      onClick={() => {
-                        setFormMode("create");
-                        setEditingOp(null);
-                        setFormOpen(true);
-                      }}
+                      onClick={openNewOperationPage}
                     >
                       <Plus className="mr-1.5 size-4" />
                       Add First Operation
@@ -410,11 +412,7 @@ export function PlanOperationsSection({
                                   size="icon"
                                   className="size-7"
                                   aria-label={`Edit ${op.operationNumber}`}
-                                  onClick={() => {
-                                    setFormMode("edit");
-                                    setEditingOp(op);
-                                    setFormOpen(true);
-                                  }}
+                                  onClick={() => openEditOperationPage(op.id)}
                                 >
                                   <Pencil className="size-3.5" />
                                 </Button>
@@ -460,36 +458,6 @@ export function PlanOperationsSection({
             </Table>
           )}
         </>
-      )}
-
-      {revision && (
-        <OperationFormDialog
-          open={formOpen}
-          onOpenChange={setFormOpen}
-          mode={formMode}
-          planId={planId}
-          revId={revision.id}
-          revisionNumber={revision.revisionNumber}
-          initialOperation={editingOp}
-          isPending={addOpMutation.isPending || updateOpMutation.isPending}
-          onCreate={async (body) => {
-            const created = await addOpMutation.mutateAsync({
-              planId,
-              revId: revision.id,
-              body,
-            });
-            toast.success(`Added operation ${created.operationNumber}`);
-          }}
-          onUpdate={async (opId, body) => {
-            const updated = await updateOpMutation.mutateAsync({
-              planId,
-              revId: revision.id,
-              opId,
-              body,
-            });
-            toast.success(`Updated operation ${updated.operationNumber}`);
-          }}
-        />
       )}
 
       <OperationDetailDialog

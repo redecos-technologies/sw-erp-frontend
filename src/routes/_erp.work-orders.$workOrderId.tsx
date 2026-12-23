@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useErp } from "@/context/erp-context";
+import { useDateTimeFormatter } from "@/hooks/use-datetime-format";
 import {
   canManageWorkOrders,
   canReadWorkOrders,
@@ -53,15 +54,10 @@ export const Route = createFileRoute("/_erp/work-orders/$workOrderId")({
   component: WorkOrderDetailPage,
 });
 
-function formatTimestamp(value: string | null | undefined): string {
-  if (!value) return "—";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString();
-}
-
 function WorkOrderDetailPage() {
   const { workOrderId } = Route.useParams();
   const { isAuthenticated, role } = useErp();
+  const { formatDateOnly, formatDateTime: formatTimestamp } = useDateTimeFormatter();
 
   const [activeTab, setActiveTab] = useState<"overview" | "parts" | "edit">("overview");
   const [releaseOpen, setReleaseOpen] = useState(false);
@@ -206,7 +202,7 @@ function WorkOrderDetailPage() {
             ? `${workOrder.customer.customerCode} — ${workOrder.customer.customerName}`
             : null,
           showCustomer && workOrder.customerPoNumber ? `PO: ${workOrder.customerPoNumber}` : null,
-          workOrder.dueDate ? `Order Ref Due: ${workOrder.dueDate}` : null,
+          workOrder.dueDate ? `Order Ref Due: ${formatDateOnly(workOrder.dueDate)}` : null,
         ]
           .filter(Boolean)
           .join(" · ")}
@@ -273,11 +269,15 @@ function WorkOrderDetailPage() {
                     <DetailRow label="Customer PO #">
                       <span className="font-mono">{workOrder.customerPoNumber ?? "—"}</span>
                     </DetailRow>
-                    <DetailRow label="Customer PO Date">{workOrder.customerPoDate ?? "—"}</DetailRow>
+                    <DetailRow label="Customer PO Date">
+                      {workOrder.customerPoDate ? formatDateOnly(workOrder.customerPoDate) : "—"}
+                    </DetailRow>
                   </>
                 )}
-                <DetailRow label="Order Date">{workOrder.orderDate}</DetailRow>
-                <DetailRow label="Order Ref Due Date">{workOrder.dueDate ?? "—"}</DetailRow>
+                <DetailRow label="Order Date">{formatDateOnly(workOrder.orderDate)}</DetailRow>
+                <DetailRow label="Order Ref Due Date">
+                  {workOrder.dueDate ? formatDateOnly(workOrder.dueDate) : "—"}
+                </DetailRow>
                 <DetailRow label="Notes">{workOrder.notes ?? "—"}</DetailRow>
               </dl>
             </Section>
@@ -383,7 +383,7 @@ function WorkOrderDetailPage() {
                       <TableCell>
                         <StatusBadge status={part.priority} />
                       </TableCell>
-                      <TableCell className="font-mono text-xs">{part.dueDate}</TableCell>
+                      <TableCell className="font-mono text-xs">{formatDateOnly(part.dueDate)}</TableCell>
                       <TableCell className="max-w-[260px] text-xs text-muted-foreground">
                         {part.technicalNotes ?? "—"}
                       </TableCell>

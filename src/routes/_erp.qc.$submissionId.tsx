@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/table";
 import { roleUser } from "@/config/roles";
 import { useErp } from "@/context/erp-context";
+import { useDateTimeFormatter } from "@/hooks/use-datetime-format";
 import {
   canPerformQcInspection,
   canReadQc,
@@ -39,14 +40,10 @@ export const Route = createFileRoute("/_erp/qc/$submissionId")({
   component: QcInspectionDetailPage,
 });
 
-function formatTimestamp(value: string): string {
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString();
-}
-
 function QcInspectionDetailPage() {
   const { submissionId } = Route.useParams();
   const { role, isAuthenticated, authUser } = useErp();
+  const { formatDateTime: formatTimestamp } = useDateTimeFormatter();
 
   const canRead = canReadQc(role);
   const canInspect = canPerformQcInspection(role);

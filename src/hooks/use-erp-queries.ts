@@ -94,9 +94,11 @@ import {
   type UpdateToolConditionRequest,
   type UpdateToolRequest,
   type UpdateToolStatusRequest,
+  type UpdateUserPreferencesRequest,
   type UpdateUserRoleRequest,
   type UpdateWorkOrderPartRequest,
   type UpdateWorkOrderRequest,
+  type UserPreferencesDto,
   type WorkOrderDetailDto,
   type WorkOrderListItemDto,
   type WorkOrderListResponse,
@@ -107,6 +109,7 @@ import type { Device, ErpUser, Role, Session } from "@/types/erp";
 
 export const erpKeys = {
   company: ["erp", "company"] as const,
+  myPreferences: ["erp", "my-preferences"] as const,
   users: ["erp", "users"] as const,
   user: (id: string) => ["erp", "users", id] as const,
   devices: (query?: ListDevicesQuery) => ["erp", "devices", query ?? {}] as const,
@@ -153,6 +156,7 @@ const DEMO_COMPANY: CompanyDto = {
   address: COMPANY.address,
   phone: COMPANY.phone,
   email: COMPANY.email,
+  timezone: "Asia/Kolkata",
   isActive: true,
   createdAt: COMPANY.createdAt,
   updatedAt: COMPANY.createdAt,
@@ -177,6 +181,30 @@ export function useUpdateCompanyMutation() {
     onSuccess: (updated) => {
       setCompanyState(updated);
       queryClient.setQueryData(erpKeys.company, updated);
+      void queryClient.invalidateQueries({ queryKey: erpKeys.myPreferences });
+      void queryClient.invalidateQueries({ queryKey: erpKeys.workOrdersSummary });
+    },
+  });
+}
+
+export function useMyPreferencesQuery() {
+  const { isAuthenticated } = useErp();
+  return useQuery<UserPreferencesDto>({
+    queryKey: erpKeys.myPreferences,
+    queryFn: () => usersApi.getMyPreferences(),
+    enabled: isAuthenticated,
+  });
+}
+
+export function useUpdateMyPreferencesMutation() {
+  const queryClient = useQueryClient();
+  const { setUserTimezone, setTimeFormat } = useErp();
+  return useMutation({
+    mutationFn: (body: UpdateUserPreferencesRequest) => usersApi.updateMyPreferences(body),
+    onSuccess: (updated) => {
+      setUserTimezone(updated.timezone);
+      setTimeFormat(updated.timeFormat);
+      queryClient.setQueryData(erpKeys.myPreferences, updated);
     },
   });
 }

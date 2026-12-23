@@ -1,5 +1,4 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { format, parseISO } from "date-fns";
 import { toast } from "sonner";
 import { Monitor, Smartphone, Tablet } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -7,6 +6,7 @@ import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { EmptyState, ErrorState, LoadingState } from "@/components/common/states";
 import { StatusBadge } from "@/components/common/status-badge";
 import { useErp } from "@/context/erp-context";
+import { useDateTimeFormatter } from "@/hooks/use-datetime-format";
 import { useRevokeSessionMutation, useSessionsQuery } from "@/hooks/use-erp-queries";
 
 const icon = (d: string) => (/phone|android/i.test(d) ? Smartphone : /ipad|tablet/i.test(d) ? Tablet : Monitor);
@@ -14,6 +14,7 @@ const icon = (d: string) => (/phone|android/i.test(d) ? Smartphone : /ipad|table
 export function SessionList() {
   const navigate = useNavigate();
   const { isAuthenticated, logout } = useErp();
+  const { formatDateTime } = useDateTimeFormatter();
   const { data: sessions = [], isLoading, isError, error, refetch } = useSessionsQuery();
   const revokeMutation = useRevokeSessionMutation();
 
@@ -77,8 +78,8 @@ export function SessionList() {
               <p className="truncate text-xs text-muted-foreground">
                 IP {s.ip}
                 {s.location ? ` · ${s.location}` : ""}
-                {" · "}Last activity {format(parseISO(s.lastActivity), "d MMM, HH:mm")}
-                {" · "}Expires {format(parseISO(s.expiresAt), "d MMM, HH:mm")}
+                {" · "}Last activity {formatDateTime(s.lastActivity)}
+                {" · "}Expires {formatDateTime(s.expiresAt)}
               </p>
             </div>
             <div className="col-span-2 flex justify-end sm:col-span-1">

@@ -22,6 +22,12 @@ if (typeof HTMLElement !== "undefined") {
 }
 
 const hoisted = vi.hoisted(() => ({
+  navigate: vi.fn(),
+  routeParams: {
+    planId: "plan-elig-1",
+    revId: "rev-elig-1",
+    operationId: "op-existing-1",
+  },
   erpState: {
     isAuthenticated: true,
     role: "planner" as "owner" | "admin" | "planner" | "shopfloor" | "qc" | "dispatch",
@@ -45,16 +51,24 @@ vi.mock("@/context/erp-context", () => ({
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: Record<string, unknown>) => ({
     options,
-    useParams: () => ({ planId: "plan-elig-1" }),
+    useParams: () => hoisted.routeParams,
   }),
-  useNavigate: () => vi.fn(),
+  useNavigate: () => hoisted.navigate,
   Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
 }));
 
 import { Route as PlanDetailRoute } from "@/routes/_erp.planning.$planId";
+import { Route as NewOperationRoute } from "@/routes/_erp.planning.$planId_.revisions.$revId.operations.new";
+import { Route as EditOperationRoute } from "@/routes/_erp.planning.$planId_.revisions.$revId.operations.$operationId.edit";
 
 const PlanDetailPage = (
   PlanDetailRoute as unknown as { options: { component: () => ReactNode } }
+).options.component;
+const NewOperationPage = (
+  NewOperationRoute as unknown as { options: { component: () => ReactNode } }
+).options.component;
+const EditOperationPage = (
+  EditOperationRoute as unknown as { options: { component: () => ReactNode } }
 ).options.component;
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -71,6 +85,17 @@ function renderPlanDetailPage() {
   return render(
     <QueryClientProvider client={queryClient}>
       <PlanDetailPage />
+    </QueryClientProvider>,
+  );
+}
+
+function renderOperationWorkspace(mode: "create" | "edit") {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      {mode === "create" ? <NewOperationPage /> : <EditOperationPage />}
     </QueryClientProvider>,
   );
 }
@@ -332,6 +357,12 @@ describe("Stage 3D Part 2C — Machine Eligibility & Assignment Picker", () => {
 
   beforeEach(() => {
     setAccessToken("test-planner-jwt");
+    hoisted.navigate.mockReset();
+    hoisted.routeParams = {
+      planId: "plan-elig-1",
+      revId: "rev-elig-1",
+      operationId: "op-existing-1",
+    };
     hoisted.erpState = {
       isAuthenticated: true,
       role: "planner",
@@ -434,14 +465,22 @@ describe("Stage 3D Part 2C — Machine Eligibility & Assignment Picker", () => {
     });
     globalThis.fetch = fetchMock;
 
-    renderPlanDetailPage();
+    const planView = renderPlanDetailPage();
 
     await waitFor(() => {
       expect(screen.getByText("CNC Face & Pocket")).toBeInTheDocument();
     });
 
-    // Edit existing operation -> loads existing machine VMC-10 and evaluates eligibility with operationId
+    // Clicking Edit navigates to full-page edit operation route
     fireEvent.click(screen.getByRole("button", { name: "Edit OP-010" }));
+    expect(hoisted.navigate).toHaveBeenCalledWith({
+      to: "/planning/$planId/revisions/$revId/operations/$operationId/edit",
+      params: { planId: "plan-elig-1", revId: "rev-elig-1", operationId: "op-existing-1" },
+    });
+    planView.unmount();
+
+    // Render full-page edit workspace -> loads existing machine VMC-10 and evaluates eligibility with operationId
+    renderOperationWorkspace("edit");
 
     await waitFor(() => {
       expect(screen.getByTestId("eligible-machine-card-VMC-10")).toBeInTheDocument();
@@ -602,12 +641,19 @@ describe("Stage 3D Part 2C — Machine Eligibility & Assignment Picker", () => {
       return Promise.resolve(jsonResponse({ success: true, data: null }));
     });
 
-    renderPlanDetailPage();
+    const planView = renderPlanDetailPage();
 
     await waitFor(() => {
       expect(screen.getByRole("button", { name: /add first operation/i })).toBeInTheDocument();
     });
     fireEvent.click(screen.getByRole("button", { name: /add first operation/i }));
+    expect(hoisted.navigate).toHaveBeenCalledWith({
+      to: "/planning/$planId/revisions/$revId/operations/new",
+      params: { planId: "plan-elig-1", revId: "rev-elig-1" },
+    });
+    planView.unmount();
+
+    renderOperationWorkspace("create");
 
     await waitFor(
       () => {

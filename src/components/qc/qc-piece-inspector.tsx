@@ -14,6 +14,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { useDateTimeFormatter } from "@/hooks/use-datetime-format";
 import { cn } from "@/lib/utils";
 import type {
   QcInspectionOutcome,
@@ -23,12 +24,6 @@ import type {
 } from "@/types/qc-dispatch";
 
 type PieceFilter = "ALL" | "ACTIONABLE" | QcPieceStatus;
-
-function formatTimestamp(value: string | null): string {
-  if (!value) return "—";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString();
-}
 
 export function QcPieceInspector({
   submission,
@@ -45,6 +40,7 @@ export function QcPieceInspector({
     remarks?: string | undefined;
   }) => Promise<QcSubmissionDetail | void>;
 }) {
+  const { formatDateTime: formatTimestamp } = useDateTimeFormatter();
   const [filter, setFilter] = useState<PieceFilter>("ALL");
   const [selectedPieceId, setSelectedPieceId] = useState<string>(() => {
     const firstActionable =

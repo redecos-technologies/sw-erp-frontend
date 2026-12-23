@@ -25,6 +25,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useErp } from "@/context/erp-context";
+import { useDateTimeFormatter } from "@/hooks/use-datetime-format";
 import {
   canManageWorkOrders,
   canReadWorkOrders,
@@ -47,6 +48,7 @@ const PAGE_SIZE = 20;
 
 function WorkOrdersPage() {
   const { role } = useErp();
+  const { formatDateOnly } = useDateTimeFormatter();
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<WorkOrderStatus | "ALL">("ALL");
   const [priority, setPriority] = useState<WorkOrderPriority | "ALL">("ALL");
@@ -285,12 +287,12 @@ function WorkOrdersPage() {
                       </TableCell>
                     )}
                     <TableCell className="text-xs">
-                      <div>Order: {wo.orderDate}</div>
+                      <div>Order: {formatDateOnly(wo.orderDate)}</div>
                       <div className="font-medium">
-                        Part due: {wo.earliestPartDueDate ?? "—"}
+                        Part due: {wo.earliestPartDueDate ? formatDateOnly(wo.earliestPartDueDate) : "—"}
                       </div>
                       {wo.dueDate && (
-                        <div className="text-muted-foreground">Order ref: {wo.dueDate}</div>
+                        <div className="text-muted-foreground">Order ref: {formatDateOnly(wo.dueDate)}</div>
                       )}
                     </TableCell>
                     <TableCell>

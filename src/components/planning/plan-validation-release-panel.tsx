@@ -35,6 +35,7 @@ import {
   useValidatePlanRevisionMutation,
   type CachedPlanValidationState,
 } from "@/hooks/use-production-plan-queries";
+import { useDateTimeFormatter } from "@/hooks/use-datetime-format";
 import { formatUomQuantity } from "@/lib/quantity-precision";
 import { cn } from "@/lib/utils";
 import type {
@@ -62,6 +63,7 @@ export function RevisionReadinessAndReleasePanel({
   onNavigateToToolRequirement: (operationId: string, toolRequirementId?: string) => void;
 }) {
   const queryClient = useQueryClient();
+  const { formatTimestampWithTimezone } = useDateTimeFormatter();
   const validationStateQuery = usePlanValidationStateQuery(plan.id, revision.id);
   const validateMutation = useValidatePlanRevisionMutation();
   const releaseMutation = useReleasePlanRevisionMutation();
@@ -280,7 +282,7 @@ export function RevisionReadinessAndReleasePanel({
           </div>
           <p className="mt-1 text-xs text-muted-foreground">
             {revision.releasedAt
-              ? `Released ${new Date(revision.releasedAt).toLocaleString()}`
+              ? `Released ${formatTimestampWithTimezone(revision.releasedAt)}`
               : "Pre-release engineering draft"}
           </p>
         </div>
@@ -355,7 +357,7 @@ export function RevisionReadinessAndReleasePanel({
               Revision v{revision.revisionNumber} is Released
             </AlertTitle>
             <AlertDescription className="text-xs text-muted-foreground">
-              Released {revision.releasedAt ? new Date(revision.releasedAt).toLocaleString() : ""}.
+              Released {revision.releasedAt ? formatTimestampWithTimezone(revision.releasedAt) : ""}.
               This revision is immutable; production batch creation and Shop Floor execution occur in
               separate phases.
             </AlertDescription>

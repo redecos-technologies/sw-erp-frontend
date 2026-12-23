@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { format, parseISO } from "date-fns";
 import { Search, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,6 +11,7 @@ import { EmptyState, ErrorState, LoadingState, Unauthorized } from "@/components
 import { UserActions } from "@/components/users/user-actions";
 import { ROLES, roleLabel } from "@/config/roles";
 import { useErp } from "@/context/erp-context";
+import { useDateTimeFormatter } from "@/hooks/use-datetime-format";
 import { useUsersQuery } from "@/hooks/use-erp-queries";
 
 export const Route = createFileRoute("/_erp/users/")({
@@ -23,6 +23,7 @@ const th = "h-8 px-3 text-[11px] font-semibold uppercase tracking-wide whitespac
 
 function UsersPage() {
   const { role, isAuthenticated } = useErp();
+  const { formatDate, formatDateTime } = useDateTimeFormatter();
   const [q, setQ] = useState("");
   const [rf, setRf] = useState("all");
   const { data: users = [], isLoading, isError, error, refetch } = useUsersQuery();
@@ -94,9 +95,9 @@ function UsersPage() {
                     <TableCell className="px-3 py-2 font-mono text-[11px]">{u.login}</TableCell>
                     <TableCell className="whitespace-nowrap px-3 py-2 text-xs">{roleLabel(u.role)}</TableCell>
                     <TableCell className="px-3 py-2"><StatusBadge status={u.status} /></TableCell>
-                    <TableCell className="tabular whitespace-nowrap px-3 py-2 text-xs">{format(parseISO(u.createdAt), "d MMM yyyy")}</TableCell>
+                    <TableCell className="tabular whitespace-nowrap px-3 py-2 text-xs">{formatDate(u.createdAt)}</TableCell>
                     <TableCell className="tabular whitespace-nowrap px-3 py-2 text-xs">
-                      {u.lastLogin ? format(parseISO(u.lastLogin), "d MMM, HH:mm") : <span className="text-muted-foreground">Never</span>}
+                      {u.lastLogin ? formatDateTime(u.lastLogin) : <span className="text-muted-foreground">Never</span>}
                     </TableCell>
                     <TableCell className="px-2 py-1 text-right"><UserActions user={u} /></TableCell>
                   </TableRow>

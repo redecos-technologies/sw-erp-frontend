@@ -1,5 +1,4 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { format, parseISO } from "date-fns";
 import { toast } from "sonner";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -8,6 +7,7 @@ import { StatusBadge } from "@/components/common/status-badge";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { ErrorState, LoadingState } from "@/components/common/states";
 import { useErp } from "@/context/erp-context";
+import { useDateTimeFormatter } from "@/hooks/use-datetime-format";
 import { useRevokeSessionMutation, useSessionsQuery } from "@/hooks/use-erp-queries";
 
 export const Route = createFileRoute("/_erp/sessions/$sessionId")({
@@ -17,12 +17,11 @@ export const Route = createFileRoute("/_erp/sessions/$sessionId")({
   errorComponent: () => <div className="py-20 text-center text-sm">Could not load this session.</div>,
 });
 
-const f = (s: string) => format(parseISO(s), "d MMM yyyy, HH:mm");
-
 function SessionDetail() {
   const { sessionId } = Route.useParams();
   const navigate = useNavigate();
   const { isAuthenticated, logout } = useErp();
+  const { formatDateTime: f } = useDateTimeFormatter();
   const { data: sessions = [], isLoading, isError, error, refetch } = useSessionsQuery();
   const revokeMutation = useRevokeSessionMutation();
 

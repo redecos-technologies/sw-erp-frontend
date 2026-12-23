@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/table";
 import { roleUser } from "@/config/roles";
 import { useErp } from "@/context/erp-context";
+import { useDateTimeFormatter } from "@/hooks/use-datetime-format";
 import {
   canManageDispatch,
   canManageInvoices,
@@ -40,6 +41,7 @@ function InvoiceDetailPage() {
   const { invoiceId } = Route.useParams();
   const navigate = useNavigate();
   const { role, isAuthenticated, authUser } = useErp();
+  const { formatDateTime } = useDateTimeFormatter();
   const [dispatchDialogOpen, setDispatchDialogOpen] = useState(false);
 
   const canRead = canReadInvoices(role);
@@ -255,7 +257,7 @@ function InvoiceDetailPage() {
             </DetailRow>
             <DetailRow label="Created By">{invoice.createdBy}</DetailRow>
             <DetailRow label="Created At">
-              {new Date(invoice.createdAt).toLocaleString()}
+              {formatDateTime(invoice.createdAt)}
             </DetailRow>
           </dl>
         </Section>

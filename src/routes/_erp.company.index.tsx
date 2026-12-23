@@ -1,5 +1,4 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { format, parseISO } from "date-fns";
 import { Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -12,7 +11,8 @@ import { StatusBadge } from "@/components/common/status-badge";
 import { ErrorState, LoadingState, Unauthorized } from "@/components/common/states";
 import { COMPANY, TIMEZONES } from "@/data/company";
 import { useErp } from "@/context/erp-context";
-import { useCompanyQuery } from "@/hooks/use-erp-queries";
+import { useDateTimeFormatter } from "@/hooks/use-datetime-format";
+import { useCompanyQuery, useUpdateCompanyMutation } from "@/hooks/use-erp-queries";
 
 export const Route = createFileRoute("/_erp/company/")({
   head: () => ({ meta: [{ title: "Company · Single Window ERP" }, { name: "description", content: "Company profile and settings." }, { property: "og:title", content: "Company · Single Window ERP" }, { property: "og:description", content: "Company profile and settings." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
@@ -20,8 +20,10 @@ export const Route = createFileRoute("/_erp/company/")({
 });
 
 function CompanyPage() {
-  const { role, timezone, setTimezone, isAuthenticated } = useErp();
+  const { role, companyTimezone, setTimezone, isAuthenticated } = useErp();
+  const { formatDate, formatTimestampWithTimezone } = useDateTimeFormatter();
   const { data: company, isLoading, isError, error, refetch } = useCompanyQuery();
+  const updateCompany = useUpdateCompanyMutation();
 
   if (role !== "owner" && role !== "admin") return <Unauthorized />;
 
@@ -41,9 +43,27 @@ function CompanyPage() {
     address: COMPANY.address,
     phone: COMPANY.phone,
     email: COMPANY.email,
+    timezone: companyTimezone,
     isActive: true,
     createdAt: COMPANY.createdAt,
     updatedAt: COMPANY.createdAt,
+  };
+
+  const activeCompanyTz = c.timezone ?? companyTimezone;
+  const tzOptions = TIMEZONES.includes(activeCompanyTz) ? TIMEZONES : [activeCompanyTz, ...TIMEZONES];
+
+  const handleTimezoneChange = async (nextTz: string) => {
+    if (!isAuthenticated) {
+      setTimezone(nextTz);
+      toast.success(`Company timezone set to ${nextTz}`);
+      return;
+    }
+    try {
+      await updateCompany.mutateAsync({ timezone: nextTz });
+      toast.success(`Company timezone saved as ${nextTz}`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not update company timezone");
+    }
   };
 
   return (
@@ -82,12 +102,12 @@ function CompanyPage() {
                 </>
               )}
               <DetailRow label="Registered">
-                {c.createdAt ? format(parseISO(c.createdAt), "d MMM yyyy") : "—"}
+                {formatDate(c.createdAt)}
               </DetailRow>
               <DetailRow label="Last updated">
-                {c.updatedAt ? format(parseISO(c.updatedAt), "d MMM yyyy, HH:mm") : "—"}
+                {formatTimestampWithTimezone(c.updatedAt)}
               </DetailRow>
-              <DetailRow label="Timezone">{timezone}</DetailRow>
+              <DetailRow label="Company timezone">{activeCompanyTz}</DetailRow>
             </dl>
           </Section>
         </TabsContent>
@@ -96,11 +116,15 @@ function CompanyPage() {
             <div className="grid gap-5 p-4 md:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="tz">Company timezone</Label>
-                <Select value={timezone} onValueChange={(v) => { setTimezone(v); toast.success(`Timezone set to ${v}`); }}>
+                <Select
+                  value={activeCompanyTz}
+                  disabled={updateCompany.isPending}
+                  onValueChange={(v) => void handleTimezoneChange(v)}
+                >
                   <SelectTrigger id="tz" className="h-9"><SelectValue /></SelectTrigger>
-                  <SelectContent>{TIMEZONES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
+                  <SelectContent>{tzOptions.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
                 </Select>
-                <p className="text-xs text-muted-foreground">Determines “today” on every calendar.</p>
+                <p className="text-xs text-muted-foreground">Default IANA timezone for factory dates, shifts, and business timestamps unless overridden per user.</p>
               </div>
               <div className="space-y-1.5">
                 <Label>Week numbering</Label>

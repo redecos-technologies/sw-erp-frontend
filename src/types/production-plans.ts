@@ -181,6 +181,7 @@ export interface AssignedMachineSummaryDto {
   machineCode: string;
   machineName: string;
   machineSubtype: MachineSubType | null;
+  shopFloorBay?: string | null | undefined;
   operationalStatus: MachineOperationalStatus;
   axesConfiguration: MachineAxesConfiguration | null;
   xTravelMm: number | null;
@@ -434,11 +435,27 @@ export interface PlanValidationResultDto {
   warnings: PlanValidationIssue[];
 }
 
+export type MaterialMatchStatus =
+  | "MATCH"
+  | "PARTIAL_MATCH"
+  | "MISMATCH"
+  | "INSUFFICIENT_SPECS";
+
+export interface MaterialCompatibilityCountsDto {
+  matchCount: number;
+  partialMatchCount: number;
+  mismatchCount: number;
+  insufficientSpecsCount: number;
+}
+
 export interface EligibleMachineEvaluationDto {
   machineId: string;
   machineCode: string;
   machineName: string;
   machineSubtype: MachineSubType | null;
+  manufacturer?: string | null | undefined;
+  model?: string | null | undefined;
+  shopFloorBay?: string | null | undefined;
   operationalStatus: MachineOperationalStatus;
   axesConfiguration: MachineAxesConfiguration | null;
   xTravelMm: number | null;
@@ -456,10 +473,16 @@ export interface EligibleMachineEvaluationDto {
   controllerModel: string | null;
   hourlyRate: string | null;
   eligible: boolean;
+  matchesPreferences?: boolean | undefined;
   requiresMaintenanceAcknowledgement: boolean;
   rotatedOrientationMatched: boolean;
   failedReasons: string[];
+  preferenceMismatches?: string[] | undefined;
   warnings: string[];
+  materialMatchStatus?: MaterialMatchStatus | null | undefined;
+  materialMatchedReasons?: string[] | undefined;
+  materialMismatchedReasons?: string[] | undefined;
+  materialMissingSpecs?: string[] | undefined;
 }
 
 export type EligibleMachine = EligibleMachineEvaluationDto;
@@ -474,9 +497,20 @@ export interface EligibleMachinesResultDto {
     clearanceYMm: number;
     clearanceZMm: number;
     materialGroup: Iso513MaterialGroup | null;
+    materialMatchMode?: "FILTER" | "ANNOTATE" | null | undefined;
     surfaceFinishRequirement: SurfaceFinishRequirement | null;
   };
   items: EligibleMachineEvaluationDto[];
+  counts?:
+    | {
+        totalMatching: number;
+        eligibleCount: number;
+        ineligibleCount: number;
+        maintenanceCount: number;
+        preferenceMatchCount: number;
+      }
+    | undefined;
+  materialCounts?: MaterialCompatibilityCountsDto | null | undefined;
   pagination: CustomerListPagination;
   appliedFilterSetId: string | null;
   filterWarnings: Array<{
@@ -672,8 +706,25 @@ export interface EligibleMachinesRequest {
   requiredAxes?: MachineAxesConfiguration | undefined;
   preferredSubtype?: MachineSubType | "ANY" | undefined;
   materialGroup?: Iso513MaterialGroup | undefined;
+  materialMatchMode?: "FILTER" | "ANNOTATE" | undefined;
   surfaceFinishRequirement?: SurfaceFinishRequirement | undefined;
   requiresTsc?: boolean | undefined;
   minToolsRequired?: number | undefined;
   includeMaintenance?: boolean | undefined;
+  manufacturer?: string | undefined;
+  model?: string | undefined;
+  shopFloorBay?: string | undefined;
+  minXTravelMm?: number | undefined;
+  minYTravelMm?: number | undefined;
+  minZTravelMm?: number | undefined;
+  minTableLengthMm?: number | undefined;
+  minTableWidthMm?: number | undefined;
+  minMaxWorkpieceWeightKg?: number | undefined;
+  minSpindleRpm?: number | undefined;
+  minSpindlePowerKw?: number | undefined;
+  spindleTaper?: MachineSpindleTaper | undefined;
+  controllerBrand?: MachineControllerBrand | undefined;
+  requiredCoolantTypes?: MachineCoolantType[] | undefined;
+  operationalStatuses?: MachineOperationalStatus[] | undefined;
+  preferenceMatchMode?: "FILTER" | "ANNOTATE" | undefined;
 }

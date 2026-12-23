@@ -9,7 +9,7 @@ import type { Role } from "@/types/erp";
 const A: Role[] = ["owner", "admin", "planner", "shopfloor", "qc", "dispatch"];
 
 export type NavTarget =
-  | { kind: "path"; to: "/dashboard" | "/calendar" | "/shifts" | "/customers" | "/machines" | "/tools" | "/work-orders" | "/planning" | "/qc" | "/invoices" | "/dispatch" | "/company" | "/users" | "/devices" | "/security" | "/sessions" }
+  | { kind: "path"; to: "/dashboard" | "/calendar" | "/shifts" | "/customers" | "/machines" | "/tools" | "/work-orders" | "/planning" | "/shop-floor" | "/qc" | "/invoices" | "/dispatch" | "/company" | "/users" | "/devices" | "/security" | "/sessions" }
   | { kind: "module"; module: string };
 
 export interface NavItem { title: string; icon: LucideIcon; target: NavTarget; roles: Role[]; badge?: number; badgeTone?: "info" | "warning" }
@@ -29,7 +29,7 @@ export const NAV: NavGroup[] = [
     { title: "Work Orders", icon: ClipboardList, target: p("/work-orders"), roles: A },
     { title: "Production Planning", icon: Workflow, target: p("/planning"), roles: ["owner", "admin", "planner"] },
     { title: "Production Batches", icon: Boxes, target: m("batches"), roles: ["owner", "admin", "planner", "shopfloor", "qc"] },
-    { title: "Shop Floor", icon: Factory, target: m("shop-floor"), roles: ["admin", "planner", "shopfloor"] },
+    { title: "Shop Floor", icon: Factory, target: p("/shop-floor"), roles: ["owner", "admin", "shopfloor"] },
     { title: "Machine Schedule", icon: GanttChart, target: m("machine-schedule"), roles: ["owner", "admin", "planner", "shopfloor"] },
     { title: "Shift Management", icon: Clock, target: p("/shifts"), roles: ["owner", "admin"] },
     { title: "Quality Control", icon: ShieldCheck, target: p("/qc"), roles: ["owner", "admin", "qc"] },

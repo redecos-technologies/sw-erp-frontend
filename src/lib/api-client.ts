@@ -98,9 +98,11 @@ import type {
   UpdateToolConditionRequest,
   UpdateToolRequest,
   UpdateToolStatusRequest,
+  UpdateUserPreferencesRequest,
   UpdateUserRoleRequest,
   UpdateWorkOrderPartRequest,
   UpdateWorkOrderRequest,
+  UserPreferencesDto,
   UserPublicRecord,
   WorkOrderDetailDto,
   WorkOrderListItemDto,
@@ -625,6 +627,19 @@ export const companiesApi = {
 };
 
 export const usersApi = {
+  getMyPreferences: () =>
+    request<UserPreferencesDto>("/users/me/preferences", {
+      method: "GET",
+      auth: "erp",
+    }),
+
+  updateMyPreferences: (body: UpdateUserPreferencesRequest) =>
+    request<UserPreferencesDto>("/users/me/preferences", {
+      method: "PATCH",
+      body,
+      auth: "erp",
+    }),
+
   list: () =>
     request<UserPublicRecord[]>("/users", {
       method: "GET",

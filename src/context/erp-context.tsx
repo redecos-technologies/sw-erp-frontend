@@ -19,6 +19,11 @@ import {
   type RoleId,
 } from "@/types/api";
 import { buildActivities } from "@/data/activities";
+import {
+  DEFAULT_COMPANY_TIMEZONE,
+  resolveEffectiveTimeZone,
+  type TimeFormatPreference,
+} from "@/lib/datetime";
 import { todayInZone } from "@/utils/iso-week";
 import {
   ApiError,
@@ -29,6 +34,7 @@ import {
   isAccessTokenExpiringSoon,
   setAccessToken,
   setSessionInvalidatedHandler,
+  usersApi,
 } from "@/lib/api-client";
 import { clearAllAuthFlows } from "@/lib/auth-flow";
 
@@ -41,6 +47,8 @@ export interface AuthSessionUser {
   permissions: string[];
   deviceId: string;
   sessionId: string;
+  timezone?: string | null;
+  timeFormat?: TimeFormatPreference;
 }
 
 interface CompleteAuthSessionParams {
@@ -55,7 +63,12 @@ interface ErpState {
   role: Role;
   setRole: (r: Role) => void;
   timezone: string;
+  companyTimezone: string;
+  userTimezone: string | null;
+  timeFormat: TimeFormatPreference;
   setTimezone: (tz: string) => void;
+  setUserTimezone: (tz: string | null) => void;
+  setTimeFormat: (fmt: TimeFormatPreference) => void;
   theme: "light" | "dark";
   setTheme: (t: "light" | "dark") => void;
   today: Date;
@@ -80,7 +93,11 @@ type BootRestoreResult =
 
 let activeBootRestore: Promise<BootRestoreResult> | null = null;
 
-function buildSessionUserFromMe(me: AuthMeDto, meHint?: AuthUserSummary): AuthSessionUser {
+function buildSessionUserFromMe(
+  me: AuthMeDto,
+  meHint?: AuthUserSummary,
+  prefs?: { timezone: string | null; timeFormat: TimeFormatPreference } | null,
+): AuthSessionUser {
   const storedName = typeof window !== "undefined" ? sessionStorage.getItem(USER_NAME_KEY) : null;
   const fullName = meHint?.fullName ?? storedName ?? me.email ?? "ERP User";
   if (typeof window !== "undefined" && meHint?.fullName) {
@@ -95,6 +112,8 @@ function buildSessionUserFromMe(me: AuthMeDto, meHint?: AuthUserSummary): AuthSe
     permissions: me.permissions,
     deviceId: me.deviceId,
     sessionId: me.sessionId,
+    timezone: prefs?.timezone ?? null,
+    timeFormat: prefs?.timeFormat ?? "24h",
   };
 }
 
@@ -107,7 +126,9 @@ export function ErpProvider({ children }: { children: ReactNode }) {
   navigateRef.current = navigate;
 
   const [demoRole, setDemoRoleState] = useState<Role>("owner");
-  const [timezone, setTz] = useState("Asia/Kolkata");
+  const [demoTimezone, setDemoTimezoneState] = useState<string>(DEFAULT_COMPANY_TIMEZONE);
+  const [demoUserTimezone, setDemoUserTimezoneState] = useState<string | null>(null);
+  const [demoTimeFormat, setDemoTimeFormatState] = useState<TimeFormatPreference>("24h");
   const [theme, setThemeState] = useState<"light" | "dark">("light");
   const [authUser, setAuthUser] = useState<AuthSessionUser | null>(null);
   const [company, setCompanyState] = useState<CompanyDto | null>(null);
@@ -117,8 +138,12 @@ export function ErpProvider({ children }: { children: ReactNode }) {
   authUserRef.current = authUser;
 
   const hydrateSession = useCallback(async (meHint?: AuthUserSummary) => {
-    const [me, companyData] = await Promise.all([authApi.me(), companiesApi.getMe()]);
-    const resolved = buildSessionUserFromMe(me, meHint);
+    const [me, companyData, prefs] = await Promise.all([
+      authApi.me(),
+      companiesApi.getMe(),
+      usersApi.getMyPreferences().catch(() => null),
+    ]);
+    const resolved = buildSessionUserFromMe(me, meHint, prefs);
     setAuthUser(resolved);
     setCompanyState(companyData);
   }, []);
@@ -193,7 +218,11 @@ export function ErpProvider({ children }: { children: ReactNode }) {
     const r = localStorage.getItem("swerp.role") as Role | null;
     if (r) setDemoRoleState(r);
     const tz = localStorage.getItem("swerp.tz");
-    if (tz) setTz(tz);
+    if (tz) setDemoTimezoneState(tz);
+    const utz = localStorage.getItem("swerp.userTz");
+    if (utz) setDemoUserTimezoneState(utz);
+    const fmt = localStorage.getItem("swerp.timeFmt");
+    if (fmt === "12h" || fmt === "24h") setDemoTimeFormatState(fmt);
     if (localStorage.getItem("swerp.theme") === "dark") setThemeState("dark");
   }, []);
 
@@ -234,10 +263,14 @@ export function ErpProvider({ children }: { children: ReactNode }) {
         try {
           const refreshed = getAccessToken() ? null : await authApi.refresh();
           localStorage.setItem(LIVE_SESSION_KEY, "1");
-          const [me, companyData] = await Promise.all([authApi.me(), companiesApi.getMe()]);
+          const [me, companyData, prefs] = await Promise.all([
+            authApi.me(),
+            companiesApi.getMe(),
+            usersApi.getMyPreferences().catch(() => null),
+          ]);
           return {
             ok: true,
-            authUser: buildSessionUserFromMe(me, refreshed?.user),
+            authUser: buildSessionUserFromMe(me, refreshed?.user, prefs),
             company: companyData,
           };
         } catch (err) {
@@ -315,8 +348,25 @@ export function ErpProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const setTimezone = useCallback((t: string) => {
-    setTz(t);
+    setDemoTimezoneState(t);
     localStorage.setItem("swerp.tz", t);
+    setCompanyState((prev) => (prev ? { ...prev, timezone: t } : prev));
+  }, []);
+
+  const setUserTimezone = useCallback((t: string | null) => {
+    setDemoUserTimezoneState(t);
+    if (t) {
+      localStorage.setItem("swerp.userTz", t);
+    } else {
+      localStorage.removeItem("swerp.userTz");
+    }
+    setAuthUser((prev) => (prev ? { ...prev, timezone: t } : prev));
+  }, []);
+
+  const setTimeFormat = useCallback((fmt: TimeFormatPreference) => {
+    setDemoTimeFormatState(fmt);
+    localStorage.setItem("swerp.timeFmt", fmt);
+    setAuthUser((prev) => (prev ? { ...prev, timeFormat: fmt } : prev));
   }, []);
 
   const setTheme = useCallback((t: "light" | "dark") => {
@@ -326,6 +376,14 @@ export function ErpProvider({ children }: { children: ReactNode }) {
 
   const role: Role = authUser ? roleIdToRole(authUser.roleId) : demoRole;
   const isAuthenticated = authUser !== null;
+  const companyTimezone = isAuthenticated
+    ? (company?.timezone ?? DEFAULT_COMPANY_TIMEZONE)
+    : demoTimezone;
+  const userTimezone = isAuthenticated ? (authUser?.timezone ?? null) : demoUserTimezone;
+  const timezone = resolveEffectiveTimeZone(userTimezone, companyTimezone);
+  const timeFormat: TimeFormatPreference = isAuthenticated
+    ? (authUser?.timeFormat ?? "24h")
+    : demoTimeFormat;
 
   const todayKey = todayInZone(timezone).getTime();
   const today = useMemo(() => new Date(todayKey), [todayKey]);
@@ -336,7 +394,12 @@ export function ErpProvider({ children }: { children: ReactNode }) {
       role,
       setRole,
       timezone,
+      companyTimezone,
+      userTimezone,
+      timeFormat,
       setTimezone,
+      setUserTimezone,
+      setTimeFormat,
       theme,
       setTheme,
       today,
@@ -355,7 +418,12 @@ export function ErpProvider({ children }: { children: ReactNode }) {
       role,
       setRole,
       timezone,
+      companyTimezone,
+      userTimezone,
+      timeFormat,
       setTimezone,
+      setUserTimezone,
+      setTimeFormat,
       theme,
       setTheme,
       today,

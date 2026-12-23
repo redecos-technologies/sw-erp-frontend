@@ -60,7 +60,7 @@ describe("GST lookup, inline customer creation, and shift management", () => {
   beforeEach(() => {
     localStorage.clear();
     sessionStorage.clear();
-    resetDemoGstShiftStore();
+    resetDemoGstShiftStore("2026-12-03");
     mockNavigate.mockReset();
   });
 

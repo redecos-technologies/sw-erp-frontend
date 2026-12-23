@@ -2,22 +2,39 @@ import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Cpu,
   Filter,
   Info,
   RefreshCw,
   RotateCw,
   Search,
+  SlidersHorizontal,
   Wrench,
   X,
 } from "lucide-react";
 
 import {
   MACHINE_AXES_OPTIONS,
+  MACHINE_CONTROLLER_BRAND_OPTIONS,
+  MACHINE_COOLANT_OPTIONS,
+  MACHINE_OPERATIONAL_STATUS_OPTIONS,
+  MACHINE_SPINDLE_TAPER_OPTIONS,
   MACHINE_SUBTYPE_OPTIONS,
 } from "@/components/machines/machine-options";
 import { EmptyState, ErrorState, LoadingState } from "@/components/common/states";
 import { StatusBadge } from "@/components/common/status-badge";
+import {
+  type AdvancedMachineFiltersState,
+  type MachineEligibilityCriteriaState,
+  buildActiveFilterChips,
+  buildEligibleMachinesRequest,
+  countActiveAdvancedFilters,
+  DEFAULT_ADVANCED_FILTERS,
+  DEFAULT_QUICK_CRITERIA,
+  PICKER_PAGE_SIZE,
+} from "@/components/planning/eligible-machine-filters.utils";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -31,7 +48,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { isDecimalMatching } from "@/components/planning/operation-form-utils";
+import { ISO_513_MATERIAL_GROUPS, type Iso513MaterialGroup } from "@/config/planner-reference";
 import { useErp } from "@/context/erp-context";
 import { useMachineFilterSetsQuery } from "@/hooks/use-erp-queries";
 import {
@@ -40,15 +57,44 @@ import {
   useEligibleMachinesQuery,
 } from "@/hooks/use-production-plan-queries";
 import { cn } from "@/lib/utils";
-import type { MachineAxesConfiguration, MachineSubType } from "@/types/api";
+import type {
+  MachineAxesConfiguration,
+  MachineControllerBrand,
+  MachineCoolantType,
+  MachineOperationalStatus,
+  MachineSpindleTaper,
+  MachineSubType,
+} from "@/types/api";
 import type {
   AssignedMachineSummaryDto,
   EligibleMachineEvaluationDto,
   EligibleMachinesRequest,
+  MaterialMatchStatus,
 } from "@/types/production-plans";
 
 const NONE_OPTION = "__NONE__";
-const PICKER_PAGE_SIZE = 10;
+
+const MATERIAL_STATUS_META: Record<
+  MaterialMatchStatus,
+  { label: string; badgeClass: string }
+> = {
+  MATCH: {
+    label: "Material Match",
+    badgeClass: "border-success/50 bg-success/10 text-success",
+  },
+  PARTIAL_MATCH: {
+    label: "Partial Match",
+    badgeClass: "border-warning/50 bg-warning/10 text-warning",
+  },
+  MISMATCH: {
+    label: "Material Preference Mismatch",
+    badgeClass: "border-destructive/40 bg-destructive/5 text-destructive",
+  },
+  INSUFFICIENT_SPECS: {
+    label: "Insufficient Machine Specifications",
+    badgeClass: "border-muted-foreground/40 bg-muted text-muted-foreground",
+  },
+};
 
 const SUBTYPE_LABELS: Record<string, string> = Object.fromEntries(
   MACHINE_SUBTYPE_OPTIONS.map((o) => [o.value, o.label]),
@@ -56,46 +102,28 @@ const SUBTYPE_LABELS: Record<string, string> = Object.fromEntries(
 const AXES_LABELS: Record<string, string> = Object.fromEntries(
   MACHINE_AXES_OPTIONS.map((o) => [o.value, o.label]),
 );
+const TAPER_LABELS: Record<string, string> = Object.fromEntries(
+  MACHINE_SPINDLE_TAPER_OPTIONS.map((o) => [o.value, o.label]),
+);
 
-export interface MachineEligibilityCriteriaState {
-  search: string;
-  filterSetId: string;
-  preferredSubtype: MachineSubType | "ANY";
-  requiredAxes: MachineAxesConfiguration | "ANY";
-  clearanceXMm: string;
-  clearanceYMm: string;
-  clearanceZMm: string;
-  minToolsRequired: string;
-  requiresTsc: boolean;
-  allow90DegXyRotation: boolean;
-  includeMaintenance: boolean;
-  page: number;
-}
+type AdvancedGroupKey =
+  | "identity"
+  | "capabilities"
+  | "spindle"
+  | "coolant"
+  | "material"
+  | "availability";
 
-const DEFAULT_CRITERIA: MachineEligibilityCriteriaState = {
-  search: "",
-  filterSetId: "",
-  preferredSubtype: "ANY",
-  requiredAxes: "ANY",
-  clearanceXMm: "50",
-  clearanceYMm: "50",
-  clearanceZMm: "100",
-  minToolsRequired: "",
-  requiresTsc: false,
-  allow90DegXyRotation: true,
-  includeMaintenance: true,
-  page: 1,
+const DEFAULT_EXPANDED_GROUPS: Record<AdvancedGroupKey, boolean> = {
+  identity: false,
+  capabilities: false,
+  spindle: false,
+  coolant: false,
+  material: false,
+  availability: false,
 };
 
-function parseBoundedNumber(raw: string, min: number, max: number, integerOnly = false): number | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  if (integerOnly && !/^\d+$/.test(trimmed)) return null;
-  if (!integerOnly && !/^\d+(?:\.\d{1,2})?$/.test(trimmed)) return null;
-  const n = Number(trimmed);
-  if (!Number.isFinite(n) || n < min || n > max) return null;
-  return n;
-}
+export type { MachineEligibilityCriteriaState };
 
 export function EligibleMachinePicker({
   planId,
@@ -108,6 +136,7 @@ export function EligibleMachinePicker({
   selectedMachineId,
   initialAssignedMachine,
   enabled,
+  layout = "compact",
   onSelectMachine,
   onEvaluatedSelectionChange,
 }: {
@@ -121,62 +150,71 @@ export function EligibleMachinePicker({
   selectedMachineId: string;
   initialAssignedMachine?: AssignedMachineSummaryDto | null | undefined;
   enabled: boolean;
+  layout?: "compact" | "workspace" | undefined;
   onSelectMachine: (machine: EligibleMachineEvaluationDto | null) => void;
   onEvaluatedSelectionChange?: (evaluated: EligibleMachineEvaluationDto | null) => void;
 }) {
   const { role, authUser } = useErp();
   const canSearch = canSearchEligibleMachines(role, authUser?.permissions);
 
-  const [criteria, setCriteria] = useState<MachineEligibilityCriteriaState>(DEFAULT_CRITERIA);
+  const [quick, setQuick] = useState<MachineEligibilityCriteriaState>(DEFAULT_QUICK_CRITERIA);
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [advancedDraft, setAdvancedDraft] =
+    useState<AdvancedMachineFiltersState>(DEFAULT_ADVANCED_FILTERS);
+  const [advancedApplied, setAdvancedApplied] =
+    useState<AdvancedMachineFiltersState>(DEFAULT_ADVANCED_FILTERS);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [expandedGroups, setExpandedGroups] =
+    useState<Record<AdvancedGroupKey, boolean>>(DEFAULT_EXPANDED_GROUPS);
+
   const filterSetsQuery = useMachineFilterSetsQuery();
 
-  // Reset transient search/page criteria when switching revisions or operations
+  // Reset transient criteria when switching revisions or operations
   useEffect(() => {
-    setCriteria(DEFAULT_CRITERIA);
+    setQuick(DEFAULT_QUICK_CRITERIA);
+    setDebouncedSearch("");
+    setAdvancedDraft(DEFAULT_ADVANCED_FILTERS);
+    setAdvancedApplied(DEFAULT_ADVANCED_FILTERS);
+    setAdvancedOpen(false);
+    setExpandedGroups(DEFAULT_EXPANDED_GROUPS);
   }, [planId, revId, operationId]);
 
-  const requestBody = useMemo<EligibleMachinesRequest>(() => {
-    const clearanceX = parseBoundedNumber(criteria.clearanceXMm, 0, 1000) ?? 50;
-    const clearanceY = parseBoundedNumber(criteria.clearanceYMm, 0, 1000) ?? 50;
-    const clearanceZ = parseBoundedNumber(criteria.clearanceZMm, 0, 1000) ?? 100;
-    const minTools = parseBoundedNumber(criteria.minToolsRequired, 1, 500, true);
+  // Debounce free-text machine search to avoid excessive API requests while typing
+  useEffect(() => {
+    const trimmed = quick.search;
+    if (trimmed === "") {
+      setDebouncedSearch("");
+      return;
+    }
+    const timer = setTimeout(() => {
+      setDebouncedSearch(trimmed);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [quick.search]);
 
-    return {
-      ...(operationId ? { operationId } : {}),
-      page: criteria.page,
-      limit: PICKER_PAGE_SIZE,
-      ...(criteria.search.trim() ? { search: criteria.search.trim() } : {}),
-      ...(criteria.filterSetId ? { filterSetId: criteria.filterSetId } : {}),
-      ...(workpieceLengthMm.trim() && isDecimalMatching(workpieceLengthMm, 8, 2, false)
-        ? { workpieceLengthMm: workpieceLengthMm.trim() }
-        : {}),
-      ...(workpieceWidthMm.trim() && isDecimalMatching(workpieceWidthMm, 8, 2, false)
-        ? { workpieceWidthMm: workpieceWidthMm.trim() }
-        : {}),
-      ...(workpieceHeightMm.trim() && isDecimalMatching(workpieceHeightMm, 8, 2, false)
-        ? { workpieceHeightMm: workpieceHeightMm.trim() }
-        : {}),
-      ...(workpieceWeightKg.trim() && isDecimalMatching(workpieceWeightKg, 7, 3, false)
-        ? { workpieceWeightKg: workpieceWeightKg.trim() }
-        : {}),
-      clearanceXMm: clearanceX,
-      clearanceYMm: clearanceY,
-      clearanceZMm: clearanceZ,
-      allow90DegXyRotation: criteria.allow90DegXyRotation,
-      ...(criteria.requiredAxes !== "ANY" ? { requiredAxes: criteria.requiredAxes } : {}),
-      preferredSubtype: criteria.preferredSubtype,
-      requiresTsc: criteria.requiresTsc,
-      ...(minTools !== null ? { minToolsRequired: minTools } : {}),
-      includeMaintenance: criteria.includeMaintenance,
-    };
-  }, [
-    operationId,
-    criteria,
-    workpieceLengthMm,
-    workpieceWidthMm,
-    workpieceHeightMm,
-    workpieceWeightKg,
-  ]);
+  const requestBody = useMemo<EligibleMachinesRequest>(
+    () =>
+      buildEligibleMachinesRequest({
+        operationId,
+        quick,
+        debouncedSearch,
+        advanced: advancedApplied,
+        workpieceLengthMm,
+        workpieceWidthMm,
+        workpieceHeightMm,
+        workpieceWeightKg,
+      }),
+    [
+      operationId,
+      quick,
+      debouncedSearch,
+      advancedApplied,
+      workpieceLengthMm,
+      workpieceWidthMm,
+      workpieceHeightMm,
+      workpieceWeightKg,
+    ],
+  );
 
   const eligibleQuery = useEligibleMachinesQuery(planId, revId, requestBody, {
     enabled: enabled && canSearch,
@@ -184,6 +222,8 @@ export function EligibleMachinePicker({
 
   const data = eligibleQuery.data;
   const items = data?.items ?? [];
+  const counts = data?.counts;
+  const materialCounts = data?.materialCounts;
   const pagination = data?.pagination;
   const envelope = data?.workpieceEnvelopeMm;
 
@@ -209,18 +249,202 @@ export function EligibleMachinePicker({
     ? normalizeProductionPlanApiError(eligibleQuery.error)
     : null;
 
-  const hasCustomFilters =
-    criteria.search.trim() !== "" ||
-    criteria.filterSetId !== "" ||
-    criteria.preferredSubtype !== "ANY" ||
-    criteria.requiredAxes !== "ANY" ||
-    criteria.clearanceXMm !== "50" ||
-    criteria.clearanceYMm !== "50" ||
-    criteria.clearanceZMm !== "100" ||
-    criteria.minToolsRequired !== "" ||
-    criteria.requiresTsc ||
-    !criteria.allow90DegXyRotation ||
-    !criteria.includeMaintenance;
+  const savedFilterSetName = useMemo(
+    () => (filterSetsQuery.data ?? []).find((f) => f.id === quick.filterSetId)?.name,
+    [filterSetsQuery.data, quick.filterSetId],
+  );
+
+  const activeAdvancedCount = useMemo(
+    () => countActiveAdvancedFilters(advancedApplied),
+    [advancedApplied],
+  );
+
+  const activeChips = useMemo(
+    () =>
+      buildActiveFilterChips({
+        quick,
+        advanced: advancedApplied,
+        savedFilterSetName,
+      }),
+    [quick, advancedApplied, savedFilterSetName],
+  );
+
+  const hasCustomQuickFilters =
+    quick.search.trim() !== "" ||
+    quick.filterSetId !== "" ||
+    quick.preferredSubtype !== "ANY" ||
+    quick.requiredAxes !== "ANY" ||
+    quick.clearanceXMm !== "50" ||
+    quick.clearanceYMm !== "50" ||
+    quick.clearanceZMm !== "100" ||
+    quick.minToolsRequired !== "" ||
+    quick.requiresTsc ||
+    !quick.allow90DegXyRotation ||
+    !quick.includeMaintenance;
+
+  const hasAnyActiveFilters = hasCustomQuickFilters || activeAdvancedCount > 0;
+  const hasPendingAdvancedEdits =
+    JSON.stringify(advancedDraft) !== JSON.stringify(advancedApplied);
+
+  const activeSummaryText = activeChips.map((c) => c.label).join(" · ");
+
+  const toggleGroup = (key: AdvancedGroupKey) => {
+    setExpandedGroups((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const handleApplyAdvancedFilters = () => {
+    const nextApplied = { ...advancedDraft };
+    setAdvancedApplied(nextApplied);
+    setQuick((prev) => ({
+      ...prev,
+      includeMaintenance: nextApplied.operationalStatuses.includes("MAINTENANCE"),
+      page: 1,
+    }));
+  };
+
+  const handleClearAdvancedFilters = () => {
+    setAdvancedDraft(DEFAULT_ADVANCED_FILTERS);
+    setAdvancedApplied(DEFAULT_ADVANCED_FILTERS);
+    setQuick((prev) => ({
+      ...prev,
+      includeMaintenance: true,
+      page: 1,
+    }));
+  };
+
+  const handleClearAllFilters = () => {
+    setQuick(DEFAULT_QUICK_CRITERIA);
+    setDebouncedSearch("");
+    setAdvancedDraft(DEFAULT_ADVANCED_FILTERS);
+    setAdvancedApplied(DEFAULT_ADVANCED_FILTERS);
+  };
+
+  const handleRemoveChip = (chipKey: string) => {
+    if (chipKey === "search") {
+      setQuick((prev) => ({ ...prev, search: "", page: 1 }));
+      setDebouncedSearch("");
+      return;
+    }
+    if (chipKey === "filterSetId") {
+      setQuick((prev) => ({ ...prev, filterSetId: "", page: 1 }));
+      return;
+    }
+    if (chipKey === "preferredSubtype") {
+      setQuick((prev) => ({ ...prev, preferredSubtype: "ANY", page: 1 }));
+      return;
+    }
+    if (chipKey === "requiredAxes") {
+      setQuick((prev) => ({ ...prev, requiredAxes: "ANY", page: 1 }));
+      return;
+    }
+    if (chipKey === "requiresTsc") {
+      setQuick((prev) => ({ ...prev, requiresTsc: false, page: 1 }));
+      const nextCoolants = advancedApplied.requiredCoolantTypes.filter(
+        (c) => c !== "THROUGH_SPINDLE_TSC",
+      );
+      setAdvancedDraft((prev) => ({ ...prev, requiredCoolantTypes: nextCoolants }));
+      setAdvancedApplied((prev) => ({ ...prev, requiredCoolantTypes: nextCoolants }));
+      return;
+    }
+    if (chipKey === "minToolsRequired") {
+      setQuick((prev) => ({ ...prev, minToolsRequired: "", page: 1 }));
+      return;
+    }
+    if (chipKey === "allow90DegXyRotation") {
+      setQuick((prev) => ({ ...prev, allow90DegXyRotation: true, page: 1 }));
+      return;
+    }
+    if (chipKey === "includeMaintenance") {
+      setQuick((prev) => ({ ...prev, includeMaintenance: true, page: 1 }));
+      const nextStatuses = Array.from(
+        new Set<MachineOperationalStatus>([...advancedApplied.operationalStatuses, "MAINTENANCE"]),
+      );
+      setAdvancedDraft((prev) => ({ ...prev, operationalStatuses: nextStatuses }));
+      setAdvancedApplied((prev) => ({ ...prev, operationalStatuses: nextStatuses }));
+      return;
+    }
+
+    if (chipKey.startsWith("coolant:")) {
+      const target = chipKey.replace("coolant:", "") as MachineCoolantType;
+      const updateCoolant = (prev: AdvancedMachineFiltersState): AdvancedMachineFiltersState => ({
+        ...prev,
+        requiredCoolantTypes: prev.requiredCoolantTypes.filter((c) => c !== target),
+      });
+      setAdvancedDraft(updateCoolant);
+      setAdvancedApplied(updateCoolant);
+      setQuick((prev) => ({ ...prev, page: 1 }));
+      return;
+    }
+
+    const resetField = (prev: AdvancedMachineFiltersState): AdvancedMachineFiltersState => {
+      switch (chipKey) {
+        case "manufacturer":
+          return { ...prev, manufacturer: "" };
+        case "model":
+          return { ...prev, model: "" };
+        case "shopFloorBay":
+          return { ...prev, shopFloorBay: "" };
+        case "minXTravelMm":
+          return { ...prev, minXTravelMm: "" };
+        case "minYTravelMm":
+          return { ...prev, minYTravelMm: "" };
+        case "minZTravelMm":
+          return { ...prev, minZTravelMm: "" };
+        case "minTableLengthMm":
+          return { ...prev, minTableLengthMm: "" };
+        case "minTableWidthMm":
+          return { ...prev, minTableWidthMm: "" };
+        case "minMaxWorkpieceWeightKg":
+          return { ...prev, minMaxWorkpieceWeightKg: "" };
+        case "minSpindleRpm":
+          return { ...prev, minSpindleRpm: "" };
+        case "minSpindlePowerKw":
+          return { ...prev, minSpindlePowerKw: "" };
+        case "spindleTaper":
+          return { ...prev, spindleTaper: "ANY" };
+        case "controllerBrand":
+          return { ...prev, controllerBrand: "ANY" };
+        case "operationalStatuses":
+          return {
+            ...prev,
+            operationalStatuses: DEFAULT_ADVANCED_FILTERS.operationalStatuses,
+          };
+        case "preferenceMatchMode":
+          return { ...prev, preferenceMatchMode: "FILTER" };
+        case "materialGroup":
+          return { ...prev, materialGroup: "ANY", materialMatchMode: "FILTER" };
+        case "materialMatchMode":
+          return { ...prev, materialMatchMode: "FILTER" };
+        default:
+          return prev;
+      }
+    };
+    setAdvancedDraft(resetField);
+    setAdvancedApplied(resetField);
+    setQuick((prev) => ({
+      ...prev,
+      ...(chipKey === "operationalStatuses" ? { includeMaintenance: true } : {}),
+      page: 1,
+    }));
+  };
+
+  const toggleDraftCoolant = (coolant: MachineCoolantType, checked: boolean) => {
+    setAdvancedDraft((prev) => {
+      const set = new Set(prev.requiredCoolantTypes);
+      if (checked) set.add(coolant);
+      else set.delete(coolant);
+      return { ...prev, requiredCoolantTypes: Array.from(set) };
+    });
+  };
+
+  const toggleDraftStatus = (status: MachineOperationalStatus, checked: boolean) => {
+    setAdvancedDraft((prev) => {
+      const set = new Set(prev.operationalStatuses);
+      if (checked) set.add(status);
+      else set.delete(status);
+      return { ...prev, operationalStatuses: Array.from(set) };
+    });
+  };
 
   if (!canSearch) {
     return (
@@ -247,13 +471,13 @@ export function EligibleMachinePicker({
         </div>
 
         <div className="flex items-center gap-1.5">
-          {hasCustomFilters && (
+          {hasAnyActiveFilters && (
             <Button
               type="button"
               variant="ghost"
               size="sm"
               className="h-7 text-xs"
-              onClick={() => setCriteria(DEFAULT_CRITERIA)}
+              onClick={handleClearAllFilters}
             >
               Reset filters
             </Button>
@@ -325,7 +549,7 @@ export function EligibleMachinePicker({
         )}
       </div>
 
-      {/* Filter Criteria Toolbar — Strictly backend-supported eligibleMachinesBodySchema fields */}
+      {/* A. Search and Quick Filters */}
       <div className="space-y-2 rounded-md border bg-background p-2.5">
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           <div className="relative sm:col-span-2">
@@ -334,18 +558,18 @@ export function EligibleMachinePicker({
               aria-label="Search eligible machines"
               className="h-8 pl-8 text-xs"
               placeholder="Search machine code, name, or model…"
-              value={criteria.search}
+              value={quick.search}
               onChange={(e) =>
-                setCriteria((prev) => ({ ...prev, search: e.target.value, page: 1 }))
+                setQuick((prev) => ({ ...prev, search: e.target.value, page: 1 }))
               }
             />
           </div>
 
           <div>
             <Select
-              value={criteria.filterSetId || NONE_OPTION}
+              value={quick.filterSetId || NONE_OPTION}
               onValueChange={(value) =>
-                setCriteria((prev) => ({
+                setQuick((prev) => ({
                   ...prev,
                   filterSetId: value === NONE_OPTION ? "" : value,
                   page: 1,
@@ -369,9 +593,9 @@ export function EligibleMachinePicker({
 
           <div>
             <Select
-              value={criteria.preferredSubtype}
+              value={quick.preferredSubtype}
               onValueChange={(value) =>
-                setCriteria((prev) => ({
+                setQuick((prev) => ({
                   ...prev,
                   preferredSubtype: value as MachineSubType | "ANY",
                   page: 1,
@@ -399,9 +623,9 @@ export function EligibleMachinePicker({
               Required Axes
             </Label>
             <Select
-              value={criteria.requiredAxes}
+              value={quick.requiredAxes}
               onValueChange={(value) =>
-                setCriteria((prev) => ({
+                setQuick((prev) => ({
                   ...prev,
                   requiredAxes: value as MachineAxesConfiguration | "ANY",
                   page: 1,
@@ -430,9 +654,9 @@ export function EligibleMachinePicker({
               id="elig-clear-x"
               inputMode="decimal"
               className="mt-1 h-8 text-xs"
-              value={criteria.clearanceXMm}
+              value={quick.clearanceXMm}
               onChange={(e) =>
-                setCriteria((prev) => ({ ...prev, clearanceXMm: e.target.value, page: 1 }))
+                setQuick((prev) => ({ ...prev, clearanceXMm: e.target.value, page: 1 }))
               }
             />
           </div>
@@ -445,9 +669,9 @@ export function EligibleMachinePicker({
               id="elig-clear-y"
               inputMode="decimal"
               className="mt-1 h-8 text-xs"
-              value={criteria.clearanceYMm}
+              value={quick.clearanceYMm}
               onChange={(e) =>
-                setCriteria((prev) => ({ ...prev, clearanceYMm: e.target.value, page: 1 }))
+                setQuick((prev) => ({ ...prev, clearanceYMm: e.target.value, page: 1 }))
               }
             />
           </div>
@@ -460,9 +684,9 @@ export function EligibleMachinePicker({
               id="elig-clear-z"
               inputMode="decimal"
               className="mt-1 h-8 text-xs"
-              value={criteria.clearanceZMm}
+              value={quick.clearanceZMm}
               onChange={(e) =>
-                setCriteria((prev) => ({ ...prev, clearanceZMm: e.target.value, page: 1 }))
+                setQuick((prev) => ({ ...prev, clearanceZMm: e.target.value, page: 1 }))
               }
             />
           </div>
@@ -476,9 +700,9 @@ export function EligibleMachinePicker({
               inputMode="numeric"
               placeholder="Any"
               className="mt-1 h-8 text-xs"
-              value={criteria.minToolsRequired}
+              value={quick.minToolsRequired}
               onChange={(e) =>
-                setCriteria((prev) => ({ ...prev, minToolsRequired: e.target.value, page: 1 }))
+                setQuick((prev) => ({ ...prev, minToolsRequired: e.target.value, page: 1 }))
               }
             />
           </div>
@@ -488,9 +712,9 @@ export function EligibleMachinePicker({
           <label className="flex cursor-pointer items-center gap-1.5">
             <Checkbox
               id="elig-tsc"
-              checked={criteria.requiresTsc}
+              checked={quick.requiresTsc}
               onCheckedChange={(checked) =>
-                setCriteria((prev) => ({ ...prev, requiresTsc: checked === true, page: 1 }))
+                setQuick((prev) => ({ ...prev, requiresTsc: checked === true, page: 1 }))
               }
             />
             <span>Requires TSC Coolant</span>
@@ -499,9 +723,9 @@ export function EligibleMachinePicker({
           <label className="flex cursor-pointer items-center gap-1.5">
             <Checkbox
               id="elig-rotate"
-              checked={criteria.allow90DegXyRotation}
+              checked={quick.allow90DegXyRotation}
               onCheckedChange={(checked) =>
-                setCriteria((prev) => ({
+                setQuick((prev) => ({
                   ...prev,
                   allow90DegXyRotation: checked === true,
                   page: 1,
@@ -514,19 +738,620 @@ export function EligibleMachinePicker({
           <label className="flex cursor-pointer items-center gap-1.5">
             <Checkbox
               id="elig-maint"
-              checked={criteria.includeMaintenance}
-              onCheckedChange={(checked) =>
-                setCriteria((prev) => ({
-                  ...prev,
-                  includeMaintenance: checked === true,
-                  page: 1,
-                }))
-              }
+              checked={quick.includeMaintenance}
+              onCheckedChange={(checked) => {
+                const include = checked === true;
+                setQuick((prev) => ({ ...prev, includeMaintenance: include, page: 1 }));
+                const syncMaint = (
+                  prev: AdvancedMachineFiltersState,
+                ): AdvancedMachineFiltersState => {
+                  const set = new Set(prev.operationalStatuses);
+                  if (include) set.add("MAINTENANCE");
+                  else set.delete("MAINTENANCE");
+                  return { ...prev, operationalStatuses: Array.from(set) };
+                };
+                setAdvancedDraft(syncMaint);
+                setAdvancedApplied(syncMaint);
+              }}
             />
             <span>Include MAINTENANCE machines</span>
           </label>
         </div>
+
+        {/* B. Expandable Advanced Machine Specifications Panel (Collapsed by Default) */}
+        <div className="border-t pt-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              aria-expanded={advancedOpen}
+              onClick={() => setAdvancedOpen((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground hover:text-primary"
+            >
+              {advancedOpen ? (
+                <ChevronDown className="size-3.5" />
+              ) : (
+                <ChevronRight className="size-3.5" />
+              )}
+              <SlidersHorizontal className="size-3.5 text-muted-foreground" />
+              <span>
+                Advanced Machine Specifications
+                {activeAdvancedCount > 0 ? ` (${activeAdvancedCount} active)` : ""}
+              </span>
+            </button>
+
+            {hasPendingAdvancedEdits && advancedOpen && (
+              <Badge variant="outline" className="border-warning/50 text-[10px] text-warning">
+                Pending changes — click Apply Filters
+              </Badge>
+            )}
+          </div>
+
+          {activeSummaryText && (
+            <p className="mt-1 truncate text-[11px] text-muted-foreground">{activeSummaryText}</p>
+          )}
+
+          {advancedOpen && (
+            <div className="mt-2.5 space-y-2 rounded-md border bg-muted/20 p-2.5">
+              {/* Group 1 — Machine Identity */}
+              <div className="rounded border bg-background">
+                <button
+                  type="button"
+                  aria-expanded={expandedGroups.identity}
+                  onClick={() => toggleGroup("identity")}
+                  className="flex w-full items-center justify-between px-3 py-2 text-left text-xs font-medium hover:bg-muted/40"
+                >
+                  <span>Machine Identity</span>
+                  {expandedGroups.identity ? (
+                    <ChevronDown className="size-3.5 text-muted-foreground" />
+                  ) : (
+                    <ChevronRight className="size-3.5 text-muted-foreground" />
+                  )}
+                </button>
+                {expandedGroups.identity && (
+                  <div className="grid gap-3 border-t p-3 sm:grid-cols-2">
+                    <div className="space-y-1">
+                      <Label htmlFor="adv-manufacturer" className="text-[11px] text-muted-foreground">
+                        Manufacturer
+                      </Label>
+                      <Input
+                        id="adv-manufacturer"
+                        className="h-8 text-xs"
+                        placeholder="e.g. Haas, Makino, DMG MORI"
+                        value={advancedDraft.manufacturer}
+                        onChange={(e) =>
+                          setAdvancedDraft((prev) => ({ ...prev, manufacturer: e.target.value }))
+                        }
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="adv-model" className="text-[11px] text-muted-foreground">
+                        Model
+                      </Label>
+                      <Input
+                        id="adv-model"
+                        className="h-8 text-xs"
+                        placeholder="e.g. VF-2SS, CMX 1100V"
+                        value={advancedDraft.model}
+                        onChange={(e) =>
+                          setAdvancedDraft((prev) => ({ ...prev, model: e.target.value }))
+                        }
+                      />
+                    </div>
+                    <div className="space-y-1 sm:col-span-2">
+                      <Label htmlFor="adv-bay" className="text-[11px] text-muted-foreground">
+                        Shop-Floor Bay
+                      </Label>
+                      <Input
+                        id="adv-bay"
+                        className="h-8 text-xs"
+                        placeholder="e.g. Bay A, Heavy Machining Cell"
+                        value={advancedDraft.shopFloorBay}
+                        onChange={(e) =>
+                          setAdvancedDraft((prev) => ({ ...prev, shopFloorBay: e.target.value }))
+                        }
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Group 2 — Machining Capabilities */}
+              <div className="rounded border bg-background">
+                <button
+                  type="button"
+                  aria-expanded={expandedGroups.capabilities}
+                  onClick={() => toggleGroup("capabilities")}
+                  className="flex w-full items-center justify-between px-3 py-2 text-left text-xs font-medium hover:bg-muted/40"
+                >
+                  <span>Machining Capabilities</span>
+                  {expandedGroups.capabilities ? (
+                    <ChevronDown className="size-3.5 text-muted-foreground" />
+                  ) : (
+                    <ChevronRight className="size-3.5 text-muted-foreground" />
+                  )}
+                </button>
+                {expandedGroups.capabilities && (
+                  <div className="grid gap-3 border-t p-3 sm:grid-cols-2 lg:grid-cols-3">
+                    <div className="space-y-1">
+                      <Label htmlFor="adv-min-x" className="text-[11px] text-muted-foreground">
+                        Minimum X Travel (mm)
+                      </Label>
+                      <Input
+                        id="adv-min-x"
+                        inputMode="numeric"
+                        className="h-8 text-xs"
+                        placeholder="Any"
+                        value={advancedDraft.minXTravelMm}
+                        onChange={(e) =>
+                          setAdvancedDraft((prev) => ({ ...prev, minXTravelMm: e.target.value }))
+                        }
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="adv-min-y" className="text-[11px] text-muted-foreground">
+                        Minimum Y Travel (mm)
+                      </Label>
+                      <Input
+                        id="adv-min-y"
+                        inputMode="numeric"
+                        className="h-8 text-xs"
+                        placeholder="Any"
+                        value={advancedDraft.minYTravelMm}
+                        onChange={(e) =>
+                          setAdvancedDraft((prev) => ({ ...prev, minYTravelMm: e.target.value }))
+                        }
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="adv-min-z" className="text-[11px] text-muted-foreground">
+                        Minimum Z Travel (mm)
+                      </Label>
+                      <Input
+                        id="adv-min-z"
+                        inputMode="numeric"
+                        className="h-8 text-xs"
+                        placeholder="Any"
+                        value={advancedDraft.minZTravelMm}
+                        onChange={(e) =>
+                          setAdvancedDraft((prev) => ({ ...prev, minZTravelMm: e.target.value }))
+                        }
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="adv-min-table-l" className="text-[11px] text-muted-foreground">
+                        Minimum Table Length (mm)
+                      </Label>
+                      <Input
+                        id="adv-min-table-l"
+                        inputMode="numeric"
+                        className="h-8 text-xs"
+                        placeholder="Any"
+                        value={advancedDraft.minTableLengthMm}
+                        onChange={(e) =>
+                          setAdvancedDraft((prev) => ({
+                            ...prev,
+                            minTableLengthMm: e.target.value,
+                          }))
+                        }
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="adv-min-table-w" className="text-[11px] text-muted-foreground">
+                        Minimum Table Width (mm)
+                      </Label>
+                      <Input
+                        id="adv-min-table-w"
+                        inputMode="numeric"
+                        className="h-8 text-xs"
+                        placeholder="Any"
+                        value={advancedDraft.minTableWidthMm}
+                        onChange={(e) =>
+                          setAdvancedDraft((prev) => ({
+                            ...prev,
+                            minTableWidthMm: e.target.value,
+                          }))
+                        }
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="adv-min-weight" className="text-[11px] text-muted-foreground">
+                        Minimum Max Workpiece Weight (kg)
+                      </Label>
+                      <Input
+                        id="adv-min-weight"
+                        inputMode="numeric"
+                        className="h-8 text-xs"
+                        placeholder="Any"
+                        value={advancedDraft.minMaxWorkpieceWeightKg}
+                        onChange={(e) =>
+                          setAdvancedDraft((prev) => ({
+                            ...prev,
+                            minMaxWorkpieceWeightKg: e.target.value,
+                          }))
+                        }
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Group 3 — Spindle and Tooling */}
+              <div className="rounded border bg-background">
+                <button
+                  type="button"
+                  aria-expanded={expandedGroups.spindle}
+                  onClick={() => toggleGroup("spindle")}
+                  className="flex w-full items-center justify-between px-3 py-2 text-left text-xs font-medium hover:bg-muted/40"
+                >
+                  <span>Spindle and Tooling</span>
+                  {expandedGroups.spindle ? (
+                    <ChevronDown className="size-3.5 text-muted-foreground" />
+                  ) : (
+                    <ChevronRight className="size-3.5 text-muted-foreground" />
+                  )}
+                </button>
+                {expandedGroups.spindle && (
+                  <div className="grid gap-3 border-t p-3 sm:grid-cols-2">
+                    <div className="space-y-1">
+                      <Label htmlFor="adv-min-rpm" className="text-[11px] text-muted-foreground">
+                        Minimum Spindle RPM
+                      </Label>
+                      <Input
+                        id="adv-min-rpm"
+                        inputMode="numeric"
+                        className="h-8 text-xs"
+                        placeholder="e.g. 12000"
+                        value={advancedDraft.minSpindleRpm}
+                        onChange={(e) =>
+                          setAdvancedDraft((prev) => ({ ...prev, minSpindleRpm: e.target.value }))
+                        }
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="adv-min-power" className="text-[11px] text-muted-foreground">
+                        Minimum Spindle Power (kW)
+                      </Label>
+                      <Input
+                        id="adv-min-power"
+                        inputMode="decimal"
+                        className="h-8 text-xs"
+                        placeholder="e.g. 15"
+                        value={advancedDraft.minSpindlePowerKw}
+                        onChange={(e) =>
+                          setAdvancedDraft((prev) => ({
+                            ...prev,
+                            minSpindlePowerKw: e.target.value,
+                          }))
+                        }
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="adv-spindle-taper" className="text-[11px] text-muted-foreground">
+                        Spindle Taper
+                      </Label>
+                      <Select
+                        value={advancedDraft.spindleTaper}
+                        onValueChange={(value) =>
+                          setAdvancedDraft((prev) => ({
+                            ...prev,
+                            spindleTaper: value as MachineSpindleTaper | "ANY",
+                          }))
+                        }
+                      >
+                        <SelectTrigger
+                          id="adv-spindle-taper"
+                          aria-label="Spindle Taper"
+                          className="h-8 text-xs"
+                        >
+                          <SelectValue placeholder="Any taper" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="ANY">Any spindle taper</SelectItem>
+                          {MACHINE_SPINDLE_TAPER_OPTIONS.map((opt) => (
+                            <SelectItem key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="adv-controller-brand" className="text-[11px] text-muted-foreground">
+                        Controller Brand
+                      </Label>
+                      <Select
+                        value={advancedDraft.controllerBrand}
+                        onValueChange={(value) =>
+                          setAdvancedDraft((prev) => ({
+                            ...prev,
+                            controllerBrand: value as MachineControllerBrand | "ANY",
+                          }))
+                        }
+                      >
+                        <SelectTrigger
+                          id="adv-controller-brand"
+                          aria-label="Controller Brand"
+                          className="h-8 text-xs"
+                        >
+                          <SelectValue placeholder="Any controller" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="ANY">Any controller brand</SelectItem>
+                          {MACHINE_CONTROLLER_BRAND_OPTIONS.map((opt) => (
+                            <SelectItem key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Group 4 — Coolant and Technology */}
+              <div className="rounded border bg-background">
+                <button
+                  type="button"
+                  aria-expanded={expandedGroups.coolant}
+                  onClick={() => toggleGroup("coolant")}
+                  className="flex w-full items-center justify-between px-3 py-2 text-left text-xs font-medium hover:bg-muted/40"
+                >
+                  <span>Coolant and Technology</span>
+                  {expandedGroups.coolant ? (
+                    <ChevronDown className="size-3.5 text-muted-foreground" />
+                  ) : (
+                    <ChevronRight className="size-3.5 text-muted-foreground" />
+                  )}
+                </button>
+                {expandedGroups.coolant && (
+                  <div className="grid gap-2.5 border-t p-3 text-xs sm:grid-cols-2">
+                    {MACHINE_COOLANT_OPTIONS.map((opt) => {
+                      const checked = advancedDraft.requiredCoolantTypes.includes(opt.value);
+                      return (
+                        <label key={opt.value} className="flex cursor-pointer items-center gap-2">
+                          <Checkbox
+                            id={`adv-coolant-${opt.value}`}
+                            checked={checked}
+                            onCheckedChange={(val) => toggleDraftCoolant(opt.value, val === true)}
+                          />
+                          <span>{opt.label}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Group 5 — Material Compatibility (ISO 513 Workpiece Material) */}
+              <div className="rounded border bg-background">
+                <button
+                  type="button"
+                  aria-expanded={expandedGroups.material}
+                  onClick={() => toggleGroup("material")}
+                  className="flex w-full items-center justify-between px-3 py-2 text-left text-xs font-medium hover:bg-muted/40"
+                >
+                  <span>Material Compatibility</span>
+                  {expandedGroups.material ? (
+                    <ChevronDown className="size-3.5 text-muted-foreground" />
+                  ) : (
+                    <ChevronRight className="size-3.5 text-muted-foreground" />
+                  )}
+                </button>
+                {expandedGroups.material && (
+                  <div className="space-y-3 border-t p-3 text-xs">
+                    <div className="grid gap-2.5 sm:grid-cols-2">
+                      <div className="space-y-1">
+                        <Label htmlFor="adv-material-group" className="text-[11px] text-muted-foreground">
+                          Workpiece Material (ISO 513)
+                        </Label>
+                        <Select
+                          value={advancedDraft.materialGroup}
+                          onValueChange={(value) =>
+                            setAdvancedDraft((prev) => ({
+                              ...prev,
+                              materialGroup: value as Iso513MaterialGroup | "ANY",
+                            }))
+                          }
+                        >
+                          <SelectTrigger
+                            id="adv-material-group"
+                            aria-label="Workpiece Material (ISO 513)"
+                            className="h-8 text-xs"
+                          >
+                            <SelectValue placeholder="Any material" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="ANY">Any material (no ISO 513 filter)</SelectItem>
+                            {ISO_513_MATERIAL_GROUPS.map((group) => (
+                              <SelectItem key={group.code} value={group.code}>
+                                {group.code} — {group.description} ({group.examples.slice(0, 4).join(", ")})
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+
+                      <div className="space-y-1">
+                        <Label htmlFor="adv-material-mode" className="text-[11px] text-muted-foreground">
+                          Material Compatibility Mode
+                        </Label>
+                        <Select
+                          value={advancedDraft.materialMatchMode}
+                          onValueChange={(value) =>
+                            setAdvancedDraft((prev) => ({
+                              ...prev,
+                              materialMatchMode: value as "FILTER" | "ANNOTATE",
+                            }))
+                          }
+                        >
+                          <SelectTrigger
+                            id="adv-material-mode"
+                            aria-label="Material Compatibility Mode"
+                            className="h-8 text-xs"
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="FILTER">
+                              FILTER — Show machines matching material preferences
+                            </SelectItem>
+                            <SelectItem value="ANNOTATE">
+                              ANNOTATE — Show all hard-eligible machines with compatibility status
+                            </SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+
+                    {advancedDraft.materialGroup !== "ANY" && (
+                      <div className="rounded bg-muted/40 px-2.5 py-2 text-[11px] text-muted-foreground">
+                        {(() => {
+                          const selectedMat = ISO_513_MATERIAL_GROUPS.find(
+                            (g) => g.code === advancedDraft.materialGroup,
+                          );
+                          return selectedMat ? (
+                            <p className="font-medium text-foreground">
+                              {selectedMat.label} · Typical alloys: {selectedMat.examples.join(", ")}
+                            </p>
+                          ) : null;
+                        })()}
+                        <p className="mt-0.5">
+                          Preference-based filtering only — not guaranteed machining capability. Missing machine specifications are flagged separately as unknown and never assumed compatible. Hard safety, travel, weight, axis, coolant, and BREAKDOWN restrictions always apply.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Group 6 — Availability & Preference Behavior */}
+              <div className="rounded border bg-background">
+                <button
+                  type="button"
+                  aria-expanded={expandedGroups.availability}
+                  onClick={() => toggleGroup("availability")}
+                  className="flex w-full items-center justify-between px-3 py-2 text-left text-xs font-medium hover:bg-muted/40"
+                >
+                  <span>Availability</span>
+                  {expandedGroups.availability ? (
+                    <ChevronDown className="size-3.5 text-muted-foreground" />
+                  ) : (
+                    <ChevronRight className="size-3.5 text-muted-foreground" />
+                  )}
+                </button>
+                {expandedGroups.availability && (
+                  <div className="space-y-3 border-t p-3 text-xs">
+                    <div className="grid gap-2.5 sm:grid-cols-2">
+                      {MACHINE_OPERATIONAL_STATUS_OPTIONS.map((opt) => (
+                        <label key={opt.value} className="flex cursor-pointer items-center gap-2">
+                          <Checkbox
+                            id={`adv-status-${opt.value}`}
+                            checked={advancedDraft.operationalStatuses.includes(opt.value)}
+                            onCheckedChange={(val) => toggleDraftStatus(opt.value, val === true)}
+                          />
+                          <span>
+                            {opt.label} machines
+                            {opt.value === "BREAKDOWN" ? " (visibility only — blocked)" : ""}
+                          </span>
+                        </label>
+                      ))}
+
+                      <label className="flex cursor-not-allowed items-center gap-2 text-muted-foreground opacity-70">
+                        <Checkbox id="adv-status-ARCHIVED" checked={false} disabled />
+                        <span>Archived machines (blocked)</span>
+                      </label>
+                    </div>
+
+                    <div className="space-y-1 border-t pt-2.5">
+                      <Label htmlFor="adv-pref-mode" className="text-[11px] text-muted-foreground">
+                        Preference Filter Behavior
+                      </Label>
+                      <Select
+                        value={advancedDraft.preferenceMatchMode}
+                        onValueChange={(value) =>
+                          setAdvancedDraft((prev) => ({
+                            ...prev,
+                            preferenceMatchMode: value as "FILTER" | "ANNOTATE",
+                          }))
+                        }
+                      >
+                        <SelectTrigger
+                          id="adv-pref-mode"
+                          aria-label="Preference Filter Behavior"
+                          className="h-8 text-xs"
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="FILTER">
+                            Narrow results to matching preferences (Backend SQL)
+                          </SelectItem>
+                          <SelectItem value="ANNOTATE">
+                            Keep all eligible machines &amp; flag preference mismatches
+                          </SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 text-xs"
+                  onClick={handleClearAllFilters}
+                >
+                  Clear All Filters
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7 text-xs"
+                  onClick={handleClearAdvancedFilters}
+                >
+                  Clear Advanced Filters
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  className="h-7 text-xs"
+                  onClick={handleApplyAdvancedFilters}
+                >
+                  Apply Filters
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
+
+      {/* Active Removable Filter Chips */}
+      {activeChips.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5" aria-label="Active machine filters">
+          {activeChips.map((chip) => (
+            <Badge
+              key={chip.key}
+              variant="secondary"
+              className="gap-1 pr-1 text-[11px] font-normal"
+            >
+              <span>{chip.label}</span>
+              <button
+                type="button"
+                aria-label={`Remove filter ${chip.label}`}
+                onClick={() => handleRemoveChip(chip.key)}
+                className="rounded-sm p-0.5 hover:bg-muted-foreground/20"
+              >
+                <X className="size-3" />
+              </button>
+            </Badge>
+          ))}
+        </div>
+      )}
 
       {/* Evaluated Envelope Summary & Saved Filter Warnings */}
       {envelope && (
@@ -539,6 +1364,13 @@ export function EligibleMachinePicker({
           <span className="tabular">
             (Clearance +{envelope.clearanceXMm}/+{envelope.clearanceYMm}/+{envelope.clearanceZMm} mm)
           </span>
+          {envelope.materialGroup && (
+            <span className="text-foreground">
+              · Material Filter:{" "}
+              <strong>{envelope.materialGroup}</strong> ({envelope.materialMatchMode ?? "FILTER"} —
+              preference only, not guaranteed machining capability)
+            </span>
+          )}
         </div>
       )}
 
@@ -556,6 +1388,65 @@ export function EligibleMachinePicker({
         </Alert>
       )}
 
+      {/* Backend-Computed Result Counts Bar */}
+      {pagination && (
+        <div
+          className="tabular flex flex-wrap items-center justify-between gap-2 rounded-md border bg-background px-3 py-1.5 text-[11px] text-muted-foreground"
+          data-testid="machine-eligibility-counts"
+        >
+          <div className="flex flex-wrap items-center gap-3">
+            <span>
+              Total Matching:{" "}
+              <strong className="text-foreground">
+                {counts?.totalMatching ?? pagination.totalItems}
+              </strong>
+            </span>
+            {counts && (
+              <>
+                <span>
+                  Eligible: <strong className="text-success">{counts.eligibleCount}</strong>
+                </span>
+                <span>
+                  Ineligible:{" "}
+                  <strong className="text-destructive">{counts.ineligibleCount}</strong>
+                </span>
+                <span>
+                  Maintenance:{" "}
+                  <strong className="text-warning">{counts.maintenanceCount}</strong>
+                </span>
+              </>
+            )}
+            {materialCounts && (
+              <>
+                <span>
+                  Material Match:{" "}
+                  <strong className="text-success">{materialCounts.matchCount}</strong>
+                </span>
+                <span>
+                  Partial:{" "}
+                  <strong className="text-warning">{materialCounts.partialMatchCount}</strong>
+                </span>
+                <span>
+                  Mismatch:{" "}
+                  <strong className="text-destructive">{materialCounts.mismatchCount}</strong>
+                </span>
+                <span>
+                  Insufficient Specs:{" "}
+                  <strong className="text-foreground">
+                    {materialCounts.insufficientSpecsCount}
+                  </strong>
+                </span>
+              </>
+            )}
+          </div>
+          <span>
+            Showing {items.length === 0 ? 0 : (pagination.page - 1) * PICKER_PAGE_SIZE + 1}–
+            {(pagination.page - 1) * PICKER_PAGE_SIZE + items.length} of {pagination.totalItems} ·
+            Page {pagination.page} of {pagination.totalPages}
+          </span>
+        </div>
+      )}
+
       {/* Eligibility Results List */}
       {eligibleQuery.isLoading ? (
         <LoadingState rows={3} />
@@ -570,12 +1461,12 @@ export function EligibleMachinePicker({
           title="No machines returned"
           description="No active machines matched your eligibility filters or saved filter set."
           action={
-            hasCustomFilters ? (
+            hasAnyActiveFilters ? (
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
-                onClick={() => setCriteria(DEFAULT_CRITERIA)}
+                onClick={handleClearAllFilters}
               >
                 Reset eligibility filters
               </Button>
@@ -583,40 +1474,68 @@ export function EligibleMachinePicker({
           }
         />
       ) : (
-        <div className="space-y-2">
-          {items.map((machine) => {
-            const isSelected = machine.machineId === selectedMachineId;
-            const isSelectable =
-              machine.eligible && machine.operationalStatus !== "BREAKDOWN";
-            const hasWarnings =
-              machine.warnings.length > 0 || machine.requiresMaintenanceAcknowledgement;
+        <div className="space-y-3">
+          <div
+            className={cn(
+              layout === "workspace" ? "grid gap-3 2xl:grid-cols-2" : "space-y-2",
+            )}
+          >
+            {items.map((machine) => {
+              const isSelected = machine.machineId === selectedMachineId;
+              const isSelectable =
+                machine.eligible && machine.operationalStatus !== "BREAKDOWN";
+              const isPrefMismatch =
+                machine.eligible && machine.matchesPreferences === false;
+              const hasWarnings =
+                machine.warnings.length > 0 || machine.requiresMaintenanceAcknowledgement;
+              const identityMeta = [
+                [machine.manufacturer, machine.model].filter(Boolean).join(" "),
+                machine.shopFloorBay,
+              ]
+                .filter(Boolean)
+                .join(" · ");
 
-            return (
-              <div
-                key={machine.machineId}
-                data-testid={`eligible-machine-card-${machine.machineCode}`}
-                className={cn(
-                  "rounded-md border bg-background p-3 transition-colors",
-                  isSelected && "border-primary ring-1 ring-primary/40",
-                  !machine.eligible && "bg-muted/30 opacity-85",
-                )}
-              >
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-mono text-xs font-semibold">
-                        {machine.machineCode}
-                      </span>
-                      <span className="text-xs font-medium">{machine.machineName}</span>
-                      {machine.machineSubtype && (
-                        <Badge variant="outline" className="text-[10px]">
-                          {SUBTYPE_LABELS[machine.machineSubtype] ?? machine.machineSubtype}
-                        </Badge>
-                      )}
-                      <StatusBadge status={machine.operationalStatus} />
+              return (
+                <div
+                  key={machine.machineId}
+                  data-testid={`eligible-machine-card-${machine.machineCode}`}
+                  className={cn(
+                    "rounded-md border bg-background p-3 transition-colors",
+                    isSelected && "border-primary ring-1 ring-primary/40",
+                    !machine.eligible && "bg-muted/30 opacity-85",
+                  )}
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono text-xs font-semibold">
+                          {machine.machineCode}
+                        </span>
+                        <span className="text-xs font-medium">{machine.machineName}</span>
+                        {machine.machineSubtype && (
+                          <Badge variant="outline" className="text-[10px]">
+                            {SUBTYPE_LABELS[machine.machineSubtype] ?? machine.machineSubtype}
+                          </Badge>
+                        )}
+                        <StatusBadge status={machine.operationalStatus} />
 
-                      {machine.eligible ? (
-                        hasWarnings ? (
+                        {!machine.eligible ? (
+                          <Badge
+                            variant="outline"
+                            className="gap-1 border-destructive/50 bg-destructive/10 text-[10px] text-destructive"
+                          >
+                            <AlertTriangle className="size-2.5" />
+                            Ineligible
+                          </Badge>
+                        ) : isPrefMismatch ? (
+                          <Badge
+                            variant="outline"
+                            className="gap-1 border-warning/50 bg-warning/10 text-[10px] text-warning"
+                          >
+                            <Info className="size-2.5" />
+                            Eligible · Pref Mismatch
+                          </Badge>
+                        ) : hasWarnings ? (
                           <Badge
                             variant="outline"
                             className="gap-1 border-warning/50 bg-warning/10 text-[10px] text-warning"
@@ -632,108 +1551,162 @@ export function EligibleMachinePicker({
                             <CheckCircle2 className="size-2.5" />
                             Eligible
                           </Badge>
-                        )
-                      ) : (
-                        <Badge
-                          variant="outline"
-                          className="gap-1 border-destructive/50 bg-destructive/10 text-[10px] text-destructive"
-                        >
-                          <AlertTriangle className="size-2.5" />
-                          Ineligible
-                        </Badge>
+                        )}
+
+                        {machine.rotatedOrientationMatched && (
+                          <Badge variant="outline" className="gap-1 text-[10px]">
+                            <RotateCw className="size-2.5" />
+                            90° XY Rotation Fit
+                          </Badge>
+                        )}
+
+                        {machine.materialMatchStatus && (
+                          <Badge
+                            variant="outline"
+                            className={cn(
+                              "gap-1 text-[10px]",
+                              MATERIAL_STATUS_META[machine.materialMatchStatus].badgeClass,
+                            )}
+                          >
+                            {MATERIAL_STATUS_META[machine.materialMatchStatus].label}
+                          </Badge>
+                        )}
+                      </div>
+
+                      {identityMeta && (
+                        <p className="text-[11px] text-muted-foreground">{identityMeta}</p>
                       )}
 
-                      {machine.rotatedOrientationMatched && (
-                        <Badge variant="outline" className="gap-1 text-[10px]">
-                          <RotateCw className="size-2.5" />
-                          90° XY Rotation Fit
-                        </Badge>
-                      )}
-                    </div>
-
-                    {/* Machine Technical Specifications */}
-                    <div className="tabular flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground">
-                      <span>
-                        Axes:{" "}
-                        {machine.axesConfiguration
-                          ? AXES_LABELS[machine.axesConfiguration] ?? machine.axesConfiguration
-                          : "—"}
-                      </span>
-                      <span>
-                        Travel: {machine.xTravelMm ?? "—"} × {machine.yTravelMm ?? "—"} ×{" "}
-                        {machine.zTravelMm ?? "—"} mm
-                      </span>
-                      <span>Max Wt: {machine.maxWorkpieceWeightKg ?? "—"} kg</span>
-                      <span>
-                        Spindle: {machine.maxSpindleRpm ?? "—"} RPM
-                        {machine.spindlePowerKw ? ` · ${machine.spindlePowerKw} kW` : ""}
-                        {machine.spindleTaper ? ` · ${machine.spindleTaper}` : ""}
-                      </span>
-                      <span>ATC: {machine.atcCapacity ?? "—"} tools</span>
-                      {machine.coolantTypes.length > 0 && (
+                      {/* Machine Technical Specifications */}
+                      <div
+                        className={cn(
+                          "tabular text-[11px] text-muted-foreground",
+                          layout === "workspace"
+                            ? "grid gap-x-4 gap-y-1 pt-1 sm:grid-cols-2 lg:grid-cols-3"
+                            : "flex flex-wrap gap-x-3 gap-y-0.5",
+                        )}
+                      >
                         <span>
-                          Coolant: {machine.coolantTypes.join(", ")}
+                          Axes:{" "}
+                          {machine.axesConfiguration
+                            ? AXES_LABELS[machine.axesConfiguration] ?? machine.axesConfiguration
+                            : "—"}
                         </span>
-                      )}
-                      {(machine.controllerBrand || machine.controllerModel) && (
-                        <span className="inline-flex items-center gap-1">
-                          <Cpu className="size-2.5" />
-                          {[machine.controllerBrand, machine.controllerModel]
-                            .filter(Boolean)
-                            .join(" ")}
+                        <span>
+                          Travel: {machine.xTravelMm ?? "—"} × {machine.yTravelMm ?? "—"} ×{" "}
+                          {machine.zTravelMm ?? "—"} mm
                         </span>
-                      )}
+                        <span>Max Wt: {machine.maxWorkpieceWeightKg ?? "—"} kg</span>
+                        <span>
+                          Spindle: {machine.maxSpindleRpm ?? "—"} RPM
+                          {machine.spindlePowerKw ? ` · ${machine.spindlePowerKw} kW` : ""}
+                          {machine.spindleTaper
+                            ? ` · ${TAPER_LABELS[machine.spindleTaper] ?? machine.spindleTaper}`
+                            : ""}
+                        </span>
+                        <span>ATC: {machine.atcCapacity ?? "—"} tools</span>
+                        {machine.coolantTypes.length > 0 && (
+                          <span>Coolant: {machine.coolantTypes.join(", ")}</span>
+                        )}
+                        {(machine.controllerBrand || machine.controllerModel) && (
+                          <span className="inline-flex items-center gap-1">
+                            <Cpu className="size-2.5" />
+                            {[machine.controllerBrand, machine.controllerModel]
+                              .filter(Boolean)
+                              .join(" ")}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="shrink-0">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={isSelected ? "secondary" : isSelectable ? "default" : "outline"}
+                        className="h-7 text-xs"
+                        disabled={!isSelectable}
+                        aria-label={
+                          isSelected
+                            ? `Selected ${machine.machineCode}`
+                            : `Select ${machine.machineCode}`
+                        }
+                        onClick={() => onSelectMachine(machine)}
+                      >
+                        {isSelected ? "Selected" : isSelectable ? "Select" : "Ineligible"}
+                      </Button>
                     </div>
                   </div>
 
-                  <div className="shrink-0">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={isSelected ? "secondary" : isSelectable ? "default" : "outline"}
-                      className="h-7 text-xs"
-                      disabled={!isSelectable}
-                      aria-label={
-                        isSelected
-                          ? `Selected ${machine.machineCode}`
-                          : `Select ${machine.machineCode}`
-                      }
-                      onClick={() => onSelectMachine(machine)}
-                    >
-                      {isSelected
-                        ? "Selected"
-                        : isSelectable
-                          ? "Select"
-                          : "Ineligible"}
-                    </Button>
-                  </div>
-                </div>
+                  {/* Hard Eligibility Failure Reasons */}
+                  {machine.failedReasons.length > 0 && (
+                    <ul className="mt-2 space-y-0.5 rounded bg-destructive/10 px-2.5 py-1.5 text-[11px] text-destructive">
+                      {machine.failedReasons.map((reason, idx) => (
+                        <li key={idx}>• {reason}</li>
+                      ))}
+                    </ul>
+                  )}
 
-                {/* Explicit Backend Eligibility Warnings & Failed Reasons */}
-                {(machine.warnings.length > 0 || machine.requiresMaintenanceAcknowledgement) && (
-                  <ul className="mt-2 space-y-0.5 rounded bg-warning/10 px-2.5 py-1.5 text-[11px] text-warning">
-                    {machine.requiresMaintenanceAcknowledgement && (
-                      <li className="flex items-center gap-1 font-medium">
-                        <Wrench className="size-3 shrink-0" />
-                        Requires explicit maintenance warning acknowledgement &amp; notes.
+                  {/* Preference Mismatch Notice (technically eligible) */}
+                  {machine.preferenceMismatches && machine.preferenceMismatches.length > 0 && (
+                    <ul className="mt-2 space-y-0.5 rounded border border-warning/30 bg-muted/40 px-2.5 py-1.5 text-[11px] text-muted-foreground">
+                      <li className="font-medium text-warning">
+                        Preference mismatch (still satisfies hard eligibility checks):
                       </li>
-                    )}
-                    {machine.warnings.map((w, idx) => (
-                      <li key={idx}>• {w}</li>
-                    ))}
-                  </ul>
-                )}
+                      {machine.preferenceMismatches.map((mismatch, idx) => (
+                        <li key={idx}>• {mismatch}</li>
+                      ))}
+                    </ul>
+                  )}
 
-                {machine.failedReasons.length > 0 && (
-                  <ul className="mt-2 space-y-0.5 rounded bg-destructive/10 px-2.5 py-1.5 text-[11px] text-destructive">
-                    {machine.failedReasons.map((reason, idx) => (
-                      <li key={idx}>• {reason}</li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            );
-          })}
+                  {/* ISO 513 Material Compatibility Reasons */}
+                  {machine.materialMatchStatus &&
+                    ((machine.materialMatchedReasons?.length ?? 0) > 0 ||
+                      (machine.materialMismatchedReasons?.length ?? 0) > 0 ||
+                      (machine.materialMissingSpecs?.length ?? 0) > 0) && (
+                      <div className="mt-2 space-y-1 rounded border bg-muted/30 px-2.5 py-1.5 text-[11px]">
+                        {(machine.materialMatchedReasons?.length ?? 0) > 0 && (
+                          <ul className="space-y-0.5 text-success">
+                            {machine.materialMatchedReasons!.map((reason, idx) => (
+                              <li key={`mat-ok-${idx}`}>• {reason}</li>
+                            ))}
+                          </ul>
+                        )}
+                        {(machine.materialMismatchedReasons?.length ?? 0) > 0 && (
+                          <ul className="space-y-0.5 text-destructive">
+                            {machine.materialMismatchedReasons!.map((reason, idx) => (
+                              <li key={`mat-mis-${idx}`}>• {reason}</li>
+                            ))}
+                          </ul>
+                        )}
+                        {(machine.materialMissingSpecs?.length ?? 0) > 0 && (
+                          <ul className="space-y-0.5 text-muted-foreground">
+                            {machine.materialMissingSpecs!.map((spec, idx) => (
+                              <li key={`mat-unk-${idx}`}>• {spec}</li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    )}
+
+                  {/* Explicit Backend Warnings */}
+                  {(machine.warnings.length > 0 || machine.requiresMaintenanceAcknowledgement) && (
+                    <ul className="mt-2 space-y-0.5 rounded bg-warning/10 px-2.5 py-1.5 text-[11px] text-warning">
+                      {machine.requiresMaintenanceAcknowledgement && (
+                        <li className="flex items-center gap-1 font-medium">
+                          <Wrench className="size-3 shrink-0" />
+                          Requires explicit maintenance warning acknowledgement &amp; notes.
+                        </li>
+                      )}
+                      {machine.warnings.map((w, idx) => (
+                        <li key={idx}>• {w}</li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              );
+            })}
+          </div>
 
           {pagination && pagination.totalPages > 1 && (
             <div className="flex items-center justify-between pt-1 text-xs text-muted-foreground">
@@ -749,7 +1722,7 @@ export function EligibleMachinePicker({
                   className="h-7 text-xs"
                   disabled={pagination.page <= 1 || eligibleQuery.isFetching}
                   onClick={() =>
-                    setCriteria((prev) => ({ ...prev, page: Math.max(1, prev.page - 1) }))
+                    setQuick((prev) => ({ ...prev, page: Math.max(1, prev.page - 1) }))
                   }
                 >
                   Previous
@@ -760,7 +1733,7 @@ export function EligibleMachinePicker({
                   variant="outline"
                   className="h-7 text-xs"
                   disabled={pagination.page >= pagination.totalPages || eligibleQuery.isFetching}
-                  onClick={() => setCriteria((prev) => ({ ...prev, page: prev.page + 1 }))}
+                  onClick={() => setQuick((prev) => ({ ...prev, page: prev.page + 1 }))}
                 >
                   Next
                 </Button>

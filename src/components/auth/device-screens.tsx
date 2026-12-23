@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { format, parseISO } from "date-fns";
 import { Fingerprint, KeyRound, Hourglass, XCircle, Ban, Clock, ShieldX, CheckCircle2, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,6 +8,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Spinner } from "@/components/common/states";
 import { useErp } from "@/context/erp-context";
+import { useDateTimeFormatter } from "@/hooks/use-datetime-format";
 import { roleIdToRole } from "@/types/api";
 import { roleLabel } from "@/config/roles";
 import { ApiError, devicesApi } from "@/lib/api-client";
@@ -375,9 +375,10 @@ export function DeviceEnroll() {
 }
 
 export function DevicePending() {
+  const { formatDateTime } = useDateTimeFormatter();
   const pending = getPendingDeviceFlow();
   const requestedText = pending?.registeredAt
-    ? format(parseISO(pending.registeredAt), "d MMM yyyy, HH:mm")
+    ? formatDateTime(pending.registeredAt)
     : "Just now";
 
   return (

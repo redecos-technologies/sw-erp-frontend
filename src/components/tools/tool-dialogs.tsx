@@ -21,6 +21,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { useDateTimeFormatter } from "@/hooks/use-datetime-format";
 import type {
   AdjustToolLifeRequest,
   ConsumeToolLifeRequest,
@@ -503,8 +504,9 @@ export function UpdateConditionDialog({
             isPending: boolean;
             onConfirm: (body: CreateToolResharpeningRequest) => Promise<void>;
           }) {
+            const { getTodayDateKey } = useDateTimeFormatter();
             const [serviceType, setServiceType] = useState<ToolServiceType>("RESHARPENING");
-            const [serviceDate, setServiceDate] = useState(new Date().toISOString().slice(0, 10));
+            const [serviceDate, setServiceDate] = useState(() => getTodayDateKey());
             const [serviceProvider, setServiceProvider] = useState("");
             const [cost, setCost] = useState("");
             const [currencyCode, setCurrencyCode] = useState("");
@@ -518,7 +520,7 @@ export function UpdateConditionDialog({
             useEffect(() => {
               if (!open) return;
               setServiceType("RESHARPENING");
-              setServiceDate(new Date().toISOString().slice(0, 10));
+              setServiceDate(getTodayDateKey());
               setServiceProvider("");
               setCost("");
               setCurrencyCode("");

@@ -43,6 +43,8 @@ import { Route as ErpQcSubmissionIdRouteImport } from './routes/_erp.qc.$submiss
 import { Route as ErpSessionsIndexRouteImport } from './routes/_erp.sessions.index'
 import { Route as ErpSessionsSessionIdRouteImport } from './routes/_erp.sessions.$sessionId'
 import { Route as ErpShiftsIndexRouteImport } from './routes/_erp.shifts.index'
+import { Route as ErpShopFloorIndexRouteImport } from './routes/_erp.shop-floor.index'
+import { Route as ErpShopFloorBatchIdRouteImport } from './routes/_erp.shop-floor.$batchId'
 import { Route as ErpToolsIndexRouteImport } from './routes/_erp.tools.index'
 import { Route as ErpToolsToolIdRouteImport } from './routes/_erp.tools.$toolId'
 import { Route as ErpToolsNewRouteImport } from './routes/_erp.tools.new'
@@ -53,6 +55,8 @@ import { Route as ErpWorkOrdersIndexRouteImport } from './routes/_erp.work-order
 import { Route as ErpWorkOrdersWorkOrderIdRouteImport } from './routes/_erp.work-orders.$workOrderId'
 import { Route as ErpWorkOrdersNewRouteImport } from './routes/_erp.work-orders.new'
 import { Route as ErpPlanningNewWorkOrderPartIdRouteImport } from './routes/_erp.planning.new.$workOrderPartId'
+import { Route as ErpPlanningPlanIdRevisionsRevIdOperationsNewRouteImport } from './routes/_erp.planning.$planId_.revisions.$revId.operations.new'
+import { Route as ErpPlanningPlanIdRevisionsRevIdOperationsOperationIdEditRouteImport } from './routes/_erp.planning.$planId_.revisions.$revId.operations.$operationId.edit'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -223,6 +227,16 @@ const ErpShiftsIndexRoute = ErpShiftsIndexRouteImport.update({
   path: '/shifts/',
   getParentRoute: () => ErpRoute,
 } as any)
+const ErpShopFloorIndexRoute = ErpShopFloorIndexRouteImport.update({
+  id: '/shop-floor/',
+  path: '/shop-floor/',
+  getParentRoute: () => ErpRoute,
+} as any)
+const ErpShopFloorBatchIdRoute = ErpShopFloorBatchIdRouteImport.update({
+  id: '/shop-floor/$batchId',
+  path: '/shop-floor/$batchId',
+  getParentRoute: () => ErpRoute,
+} as any)
 const ErpToolsIndexRoute = ErpToolsIndexRouteImport.update({
   id: '/tools/',
   path: '/tools/',
@@ -275,6 +289,18 @@ const ErpPlanningNewWorkOrderPartIdRoute =
     path: '/planning/new/$workOrderPartId',
     getParentRoute: () => ErpRoute,
   } as any)
+const ErpPlanningPlanIdRevisionsRevIdOperationsNewRoute =
+  ErpPlanningPlanIdRevisionsRevIdOperationsNewRouteImport.update({
+    id: '/planning/$planId_/revisions/$revId/operations/new',
+    path: '/planning/$planId/revisions/$revId/operations/new',
+    getParentRoute: () => ErpRoute,
+  } as any)
+const ErpPlanningPlanIdRevisionsRevIdOperationsOperationIdEditRoute =
+  ErpPlanningPlanIdRevisionsRevIdOperationsOperationIdEditRouteImport.update({
+    id: '/planning/$planId_/revisions/$revId/operations/$operationId/edit',
+    path: '/planning/$planId/revisions/$revId/operations/$operationId/edit',
+    getParentRoute: () => ErpRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -300,6 +326,7 @@ export interface FileRoutesByFullPath {
   '/planning/$planId': typeof ErpPlanningPlanIdRoute
   '/qc/$submissionId': typeof ErpQcSubmissionIdRoute
   '/sessions/$sessionId': typeof ErpSessionsSessionIdRoute
+  '/shop-floor/$batchId': typeof ErpShopFloorBatchIdRoute
   '/tools/$toolId': typeof ErpToolsToolIdRoute
   '/tools/new': typeof ErpToolsNewRoute
   '/users/$userId': typeof ErpUsersUserIdRoute
@@ -316,10 +343,13 @@ export interface FileRoutesByFullPath {
   '/qc/': typeof ErpQcIndexRoute
   '/sessions/': typeof ErpSessionsIndexRoute
   '/shifts/': typeof ErpShiftsIndexRoute
+  '/shop-floor/': typeof ErpShopFloorIndexRoute
   '/tools/': typeof ErpToolsIndexRoute
   '/users/': typeof ErpUsersIndexRoute
   '/work-orders/': typeof ErpWorkOrdersIndexRoute
   '/planning/new/$workOrderPartId': typeof ErpPlanningNewWorkOrderPartIdRoute
+  '/planning/$planId/revisions/$revId/operations/new': typeof ErpPlanningPlanIdRevisionsRevIdOperationsNewRoute
+  '/planning/$planId/revisions/$revId/operations/$operationId/edit': typeof ErpPlanningPlanIdRevisionsRevIdOperationsOperationIdEditRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -345,6 +375,7 @@ export interface FileRoutesByTo {
   '/planning/$planId': typeof ErpPlanningPlanIdRoute
   '/qc/$submissionId': typeof ErpQcSubmissionIdRoute
   '/sessions/$sessionId': typeof ErpSessionsSessionIdRoute
+  '/shop-floor/$batchId': typeof ErpShopFloorBatchIdRoute
   '/tools/$toolId': typeof ErpToolsToolIdRoute
   '/tools/new': typeof ErpToolsNewRoute
   '/users/$userId': typeof ErpUsersUserIdRoute
@@ -361,10 +392,13 @@ export interface FileRoutesByTo {
   '/qc': typeof ErpQcIndexRoute
   '/sessions': typeof ErpSessionsIndexRoute
   '/shifts': typeof ErpShiftsIndexRoute
+  '/shop-floor': typeof ErpShopFloorIndexRoute
   '/tools': typeof ErpToolsIndexRoute
   '/users': typeof ErpUsersIndexRoute
   '/work-orders': typeof ErpWorkOrdersIndexRoute
   '/planning/new/$workOrderPartId': typeof ErpPlanningNewWorkOrderPartIdRoute
+  '/planning/$planId/revisions/$revId/operations/new': typeof ErpPlanningPlanIdRevisionsRevIdOperationsNewRoute
+  '/planning/$planId/revisions/$revId/operations/$operationId/edit': typeof ErpPlanningPlanIdRevisionsRevIdOperationsOperationIdEditRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -392,6 +426,7 @@ export interface FileRoutesById {
   '/_erp/planning/$planId': typeof ErpPlanningPlanIdRoute
   '/_erp/qc/$submissionId': typeof ErpQcSubmissionIdRoute
   '/_erp/sessions/$sessionId': typeof ErpSessionsSessionIdRoute
+  '/_erp/shop-floor/$batchId': typeof ErpShopFloorBatchIdRoute
   '/_erp/tools/$toolId': typeof ErpToolsToolIdRoute
   '/_erp/tools/new': typeof ErpToolsNewRoute
   '/_erp/users/$userId': typeof ErpUsersUserIdRoute
@@ -408,10 +443,13 @@ export interface FileRoutesById {
   '/_erp/qc/': typeof ErpQcIndexRoute
   '/_erp/sessions/': typeof ErpSessionsIndexRoute
   '/_erp/shifts/': typeof ErpShiftsIndexRoute
+  '/_erp/shop-floor/': typeof ErpShopFloorIndexRoute
   '/_erp/tools/': typeof ErpToolsIndexRoute
   '/_erp/users/': typeof ErpUsersIndexRoute
   '/_erp/work-orders/': typeof ErpWorkOrdersIndexRoute
   '/_erp/planning/new/$workOrderPartId': typeof ErpPlanningNewWorkOrderPartIdRoute
+  '/_erp/planning/$planId_/revisions/$revId/operations/new': typeof ErpPlanningPlanIdRevisionsRevIdOperationsNewRoute
+  '/_erp/planning/$planId_/revisions/$revId/operations/$operationId/edit': typeof ErpPlanningPlanIdRevisionsRevIdOperationsOperationIdEditRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -439,6 +477,7 @@ export interface FileRouteTypes {
     | '/planning/$planId'
     | '/qc/$submissionId'
     | '/sessions/$sessionId'
+    | '/shop-floor/$batchId'
     | '/tools/$toolId'
     | '/tools/new'
     | '/users/$userId'
@@ -455,10 +494,13 @@ export interface FileRouteTypes {
     | '/qc/'
     | '/sessions/'
     | '/shifts/'
+    | '/shop-floor/'
     | '/tools/'
     | '/users/'
     | '/work-orders/'
     | '/planning/new/$workOrderPartId'
+    | '/planning/$planId/revisions/$revId/operations/new'
+    | '/planning/$planId/revisions/$revId/operations/$operationId/edit'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -484,6 +526,7 @@ export interface FileRouteTypes {
     | '/planning/$planId'
     | '/qc/$submissionId'
     | '/sessions/$sessionId'
+    | '/shop-floor/$batchId'
     | '/tools/$toolId'
     | '/tools/new'
     | '/users/$userId'
@@ -500,10 +543,13 @@ export interface FileRouteTypes {
     | '/qc'
     | '/sessions'
     | '/shifts'
+    | '/shop-floor'
     | '/tools'
     | '/users'
     | '/work-orders'
     | '/planning/new/$workOrderPartId'
+    | '/planning/$planId/revisions/$revId/operations/new'
+    | '/planning/$planId/revisions/$revId/operations/$operationId/edit'
   id:
     | '__root__'
     | '/'
@@ -530,6 +576,7 @@ export interface FileRouteTypes {
     | '/_erp/planning/$planId'
     | '/_erp/qc/$submissionId'
     | '/_erp/sessions/$sessionId'
+    | '/_erp/shop-floor/$batchId'
     | '/_erp/tools/$toolId'
     | '/_erp/tools/new'
     | '/_erp/users/$userId'
@@ -546,10 +593,13 @@ export interface FileRouteTypes {
     | '/_erp/qc/'
     | '/_erp/sessions/'
     | '/_erp/shifts/'
+    | '/_erp/shop-floor/'
     | '/_erp/tools/'
     | '/_erp/users/'
     | '/_erp/work-orders/'
     | '/_erp/planning/new/$workOrderPartId'
+    | '/_erp/planning/$planId_/revisions/$revId/operations/new'
+    | '/_erp/planning/$planId_/revisions/$revId/operations/$operationId/edit'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -801,6 +851,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ErpShiftsIndexRouteImport
       parentRoute: typeof ErpRoute
     }
+    '/_erp/shop-floor/': {
+      id: '/_erp/shop-floor/'
+      path: '/shop-floor'
+      fullPath: '/shop-floor/'
+      preLoaderRoute: typeof ErpShopFloorIndexRouteImport
+      parentRoute: typeof ErpRoute
+    }
+    '/_erp/shop-floor/$batchId': {
+      id: '/_erp/shop-floor/$batchId'
+      path: '/shop-floor/$batchId'
+      fullPath: '/shop-floor/$batchId'
+      preLoaderRoute: typeof ErpShopFloorBatchIdRouteImport
+      parentRoute: typeof ErpRoute
+    }
     '/_erp/tools/': {
       id: '/_erp/tools/'
       path: '/tools'
@@ -871,6 +935,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ErpPlanningNewWorkOrderPartIdRouteImport
       parentRoute: typeof ErpRoute
     }
+    '/_erp/planning/$planId_/revisions/$revId/operations/new': {
+      id: '/_erp/planning/$planId_/revisions/$revId/operations/new'
+      path: '/planning/$planId/revisions/$revId/operations/new'
+      fullPath: '/planning/$planId/revisions/$revId/operations/new'
+      preLoaderRoute: typeof ErpPlanningPlanIdRevisionsRevIdOperationsNewRouteImport
+      parentRoute: typeof ErpRoute
+    }
+    '/_erp/planning/$planId_/revisions/$revId/operations/$operationId/edit': {
+      id: '/_erp/planning/$planId_/revisions/$revId/operations/$operationId/edit'
+      path: '/planning/$planId/revisions/$revId/operations/$operationId/edit'
+      fullPath: '/planning/$planId/revisions/$revId/operations/$operationId/edit'
+      preLoaderRoute: typeof ErpPlanningPlanIdRevisionsRevIdOperationsOperationIdEditRouteImport
+      parentRoute: typeof ErpRoute
+    }
   }
 }
 
@@ -893,6 +971,7 @@ interface ErpRouteChildren {
   ErpPlanningPlanIdRoute: typeof ErpPlanningPlanIdRoute
   ErpQcSubmissionIdRoute: typeof ErpQcSubmissionIdRoute
   ErpSessionsSessionIdRoute: typeof ErpSessionsSessionIdRoute
+  ErpShopFloorBatchIdRoute: typeof ErpShopFloorBatchIdRoute
   ErpToolsToolIdRoute: typeof ErpToolsToolIdRoute
   ErpToolsNewRoute: typeof ErpToolsNewRoute
   ErpUsersUserIdRoute: typeof ErpUsersUserIdRoute
@@ -909,10 +988,13 @@ interface ErpRouteChildren {
   ErpQcIndexRoute: typeof ErpQcIndexRoute
   ErpSessionsIndexRoute: typeof ErpSessionsIndexRoute
   ErpShiftsIndexRoute: typeof ErpShiftsIndexRoute
+  ErpShopFloorIndexRoute: typeof ErpShopFloorIndexRoute
   ErpToolsIndexRoute: typeof ErpToolsIndexRoute
   ErpUsersIndexRoute: typeof ErpUsersIndexRoute
   ErpWorkOrdersIndexRoute: typeof ErpWorkOrdersIndexRoute
   ErpPlanningNewWorkOrderPartIdRoute: typeof ErpPlanningNewWorkOrderPartIdRoute
+  ErpPlanningPlanIdRevisionsRevIdOperationsNewRoute: typeof ErpPlanningPlanIdRevisionsRevIdOperationsNewRoute
+  ErpPlanningPlanIdRevisionsRevIdOperationsOperationIdEditRoute: typeof ErpPlanningPlanIdRevisionsRevIdOperationsOperationIdEditRoute
 }
 
 const ErpRouteChildren: ErpRouteChildren = {
@@ -934,6 +1016,7 @@ const ErpRouteChildren: ErpRouteChildren = {
   ErpPlanningPlanIdRoute: ErpPlanningPlanIdRoute,
   ErpQcSubmissionIdRoute: ErpQcSubmissionIdRoute,
   ErpSessionsSessionIdRoute: ErpSessionsSessionIdRoute,
+  ErpShopFloorBatchIdRoute: ErpShopFloorBatchIdRoute,
   ErpToolsToolIdRoute: ErpToolsToolIdRoute,
   ErpToolsNewRoute: ErpToolsNewRoute,
   ErpUsersUserIdRoute: ErpUsersUserIdRoute,
@@ -950,10 +1033,15 @@ const ErpRouteChildren: ErpRouteChildren = {
   ErpQcIndexRoute: ErpQcIndexRoute,
   ErpSessionsIndexRoute: ErpSessionsIndexRoute,
   ErpShiftsIndexRoute: ErpShiftsIndexRoute,
+  ErpShopFloorIndexRoute: ErpShopFloorIndexRoute,
   ErpToolsIndexRoute: ErpToolsIndexRoute,
   ErpUsersIndexRoute: ErpUsersIndexRoute,
   ErpWorkOrdersIndexRoute: ErpWorkOrdersIndexRoute,
   ErpPlanningNewWorkOrderPartIdRoute: ErpPlanningNewWorkOrderPartIdRoute,
+  ErpPlanningPlanIdRevisionsRevIdOperationsNewRoute:
+    ErpPlanningPlanIdRevisionsRevIdOperationsNewRoute,
+  ErpPlanningPlanIdRevisionsRevIdOperationsOperationIdEditRoute:
+    ErpPlanningPlanIdRevisionsRevIdOperationsOperationIdEditRoute,
 }
 
 const ErpRouteWithChildren = ErpRoute._addFileChildren(ErpRouteChildren)

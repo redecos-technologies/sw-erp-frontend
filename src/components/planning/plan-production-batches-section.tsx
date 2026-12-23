@@ -33,6 +33,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useErp } from "@/context/erp-context";
+import { useDateTimeFormatter } from "@/hooks/use-datetime-format";
 import {
   canCreateProductionBatches,
   canReadProductionBatches,
@@ -58,11 +59,6 @@ function createEmptySplitRow(initialQty = ""): BatchSplitRowDraft {
   };
 }
 
-function formatBatchTimestamp(value: string): string {
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? value : d.toLocaleString();
-}
-
 export function PlanProductionBatchesSection({
   plan,
   selectedRevision,
@@ -75,6 +71,7 @@ export function PlanProductionBatchesSection({
   onSelectRevision: (revId: string) => void;
 }) {
   const { role, authUser } = useErp();
+  const { formatDateTime } = useDateTimeFormatter();
   const canReadBatches = canReadProductionBatches(role, authUser?.permissions);
   const canCreateInitialBatches =
     canWritePlans && canCreateProductionBatches(role, authUser?.permissions);
@@ -624,7 +621,7 @@ export function PlanProductionBatchesSection({
                       </TableCell>
 
                       <TableCell className="tabular text-[11px] text-muted-foreground">
-                        {formatBatchTimestamp(batch.createdAt)}
+                        {formatDateTime(batch.createdAt)}
                       </TableCell>
                     </TableRow>
                   );

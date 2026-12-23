@@ -1,5 +1,4 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { format, parseISO } from "date-fns";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -9,6 +8,7 @@ import { ErrorState, LoadingState, Unauthorized } from "@/components/common/stat
 import { UserActions } from "@/components/users/user-actions";
 import { roleLabel } from "@/config/roles";
 import { useErp } from "@/context/erp-context";
+import { useDateTimeFormatter } from "@/hooks/use-datetime-format";
 import { useDevicesQuery, useUserQuery } from "@/hooks/use-erp-queries";
 
 export const Route = createFileRoute("/_erp/users/$userId")({
@@ -22,6 +22,7 @@ function UserDetail() {
   const { userId } = Route.useParams();
   const navigate = useNavigate();
   const { role, isAuthenticated } = useErp();
+  const { formatDate, formatDateTime } = useDateTimeFormatter();
   const { data: user, isLoading, isError, error, refetch } = useUserQuery(userId);
   const { data: devices = [] } = useDevicesQuery({ userId });
 
@@ -60,8 +61,8 @@ function UserDetail() {
               <DetailRow label="Role">{roleLabel(user.role)}</DetailRow>
               <DetailRow label="Status"><StatusBadge status={user.status} /></DetailRow>
               {user.phone && <DetailRow label="Phone">{user.phone}</DetailRow>}
-              <DetailRow label="Created">{format(parseISO(user.createdAt), "d MMM yyyy")}</DetailRow>
-              <DetailRow label="Last login">{user.lastLogin ? format(parseISO(user.lastLogin), "d MMM yyyy, HH:mm") : "Never"}</DetailRow>
+              <DetailRow label="Created">{formatDate(user.createdAt)}</DetailRow>
+              <DetailRow label="Last login">{user.lastLogin ? formatDateTime(user.lastLogin) : "Never"}</DetailRow>
             </dl>
           </Section>
         </TabsContent>

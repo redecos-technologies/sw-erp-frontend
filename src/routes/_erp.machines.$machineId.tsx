@@ -50,6 +50,7 @@ import {
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useErp, useRoleActivities } from "@/context/erp-context";
+import { useDateTimeFormatter } from "@/hooks/use-datetime-format";
 import {
   canManageMachineAttributes,
   canManageMachines,
@@ -75,12 +76,6 @@ import type {
 export const Route = createFileRoute("/_erp/machines/$machineId")({
   component: MachineDetailPage,
 });
-
-function formatTimestamp(value: string | null | undefined): string {
-  if (!value) return "—";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString();
-}
 
 function formatCustomAttributeValue(
   rawValue: unknown,
@@ -114,6 +109,7 @@ function MachineDetailPage() {
   const { machineId } = Route.useParams();
   const navigate = useNavigate();
   const { isAuthenticated, role, authUser } = useErp();
+  const { formatDateTime: formatTimestamp } = useDateTimeFormatter();
   const roleActivities = useRoleActivities();
 
   const [activeTab, setActiveTab] = useState<"overview" | "maintenance" | "history" | "edit">(

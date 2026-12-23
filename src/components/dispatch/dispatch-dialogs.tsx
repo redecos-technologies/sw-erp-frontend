@@ -20,6 +20,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { useDateTimeFormatter } from "@/hooks/use-datetime-format";
 import type {
   CreateDispatchRequest,
   DispatchDetail,
@@ -45,8 +46,9 @@ export function CreateDispatchDialog({
   isPending: boolean;
   onConfirm: (payload: CreateDispatchRequest) => Promise<void>;
 }) {
+  const { getTodayDateKey } = useDateTimeFormatter();
   const [invoiceId, setInvoiceId] = useState(fixedInvoiceId ?? "");
-  const [dispatchDate, setDispatchDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [dispatchDate, setDispatchDate] = useState(() => getTodayDateKey());
   const [dispatchReferenceNumber, setDispatchReferenceNumber] = useState("");
   const [transportDetails, setTransportDetails] = useState("");
   const [remarks, setRemarks] = useState("");
@@ -55,7 +57,7 @@ export function CreateDispatchDialog({
   useEffect(() => {
     if (!open) return;
     setInvoiceId(fixedInvoiceId ?? eligibleInvoices[0]?.id ?? "");
-    setDispatchDate(new Date().toISOString().slice(0, 10));
+    setDispatchDate(getTodayDateKey());
     setDispatchReferenceNumber("");
     setTransportDetails("");
     setRemarks("");

@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/table";
 import { roleUser } from "@/config/roles";
 import { useErp } from "@/context/erp-context";
+import { useDateTimeFormatter } from "@/hooks/use-datetime-format";
 import {
   canManageDispatch,
   canReadDispatch,
@@ -42,6 +43,7 @@ const ACTION_LABEL: Record<DispatchStatus, string> = {
 function DispatchDetailPage() {
   const { dispatchId } = Route.useParams();
   const { role, isAuthenticated, authUser } = useErp();
+  const { formatDateTime } = useDateTimeFormatter();
   const [statusDialogOpen, setStatusDialogOpen] = useState(false);
 
   const canRead = canReadDispatch(role);
@@ -254,8 +256,8 @@ function DispatchDetailPage() {
                   </div>
                 </TableCell>
                 <TableCell className="text-xs">{entry.changedBy}</TableCell>
-                <TableCell className="font-mono text-xs text-muted-foreground">
-                  {new Date(entry.changedAt).toLocaleString()}
+                <TableCell className="tabular text-xs text-muted-foreground">
+                  {formatDateTime(entry.changedAt)}
                 </TableCell>
                 <TableCell className="text-xs text-muted-foreground">
                   {entry.remarks ?? "—"}

@@ -1,5 +1,4 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { format, parseISO } from "date-fns";
 import { Fingerprint, KeyRound, MonitorSmartphone, ShieldCheck, LifeBuoy, PlusCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { KpiCard, KpiGrid } from "@/components/common/kpi-card";
@@ -8,6 +7,7 @@ import { ChangePasswordForm } from "@/components/security/change-password-form";
 import { LogoutAllButton, SessionList } from "@/components/security/session-list";
 import { AUDIT } from "@/data/security";
 import { useErp } from "@/context/erp-context";
+import { useDateTimeFormatter } from "@/hooks/use-datetime-format";
 import { useSessionsQuery } from "@/hooks/use-erp-queries";
 
 export const Route = createFileRoute("/_erp/security")({
@@ -17,6 +17,7 @@ export const Route = createFileRoute("/_erp/security")({
 
 function SecurityPage() {
   const { role, isAuthenticated, authUser } = useErp();
+  const { formatDateTime } = useDateTimeFormatter();
   const { data: sessions = [] } = useSessionsQuery();
   const activeCount = sessions.filter((s) => s.status === "ACTIVE").length;
   const currentSession = sessions.find((s) => s.current);
@@ -66,7 +67,7 @@ function SecurityPage() {
               {AUDIT.map((a) => (
                 <li key={a.at} className="px-4 py-2.5 text-xs">
                   <p className="font-medium">{a.event}</p>
-                  <p className="text-muted-foreground">{a.actor} · {format(parseISO(a.at), "d MMM, HH:mm")}</p>
+                  <p className="text-muted-foreground">{a.actor} · {formatDateTime(a.at)}</p>
                 </li>
               ))}
             </ul>

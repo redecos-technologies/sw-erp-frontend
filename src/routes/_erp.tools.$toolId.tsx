@@ -38,6 +38,7 @@ import {
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useErp } from "@/context/erp-context";
+import { useDateTimeFormatter } from "@/hooks/use-datetime-format";
 import {
   canManageTools,
   canReadTools,
@@ -66,12 +67,6 @@ export const Route = createFileRoute("/_erp/tools/$toolId")({
   component: ToolDetailPage,
 });
 
-function formatTimestamp(value: string | null | undefined): string {
-  if (!value) return "—";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString();
-}
-
 function summarizeHistoryChange(entry: ToolHistoryDto): string {
   if (entry.remainingLifeBefore !== null && entry.remainingLifeAfter !== null) {
     return `Life: ${entry.remainingLifeBefore} h → ${entry.remainingLifeAfter} h`;
@@ -89,6 +84,7 @@ function ToolDetailPage() {
   const { toolId } = Route.useParams();
   const navigate = useNavigate();
   const { isAuthenticated, role } = useErp();
+  const { formatDate, formatDateTime: formatTimestamp } = useDateTimeFormatter();
 
   const [activeTab, setActiveTab] = useState<
     "overview" | "life" | "resharpening" | "history" | "edit"
@@ -510,7 +506,7 @@ function ToolDetailPage() {
                   {resharpeningQuery.data?.items.map((rec) => (
                     <TableRow key={rec.id}>
                       <TableCell className="text-xs">
-                        {rec.eventDate.slice(0, 10)}
+                        {formatDate(rec.eventDate)}
                       </TableCell>
                       <TableCell className="text-xs font-medium">{rec.eventType}</TableCell>
                       <TableCell className="text-sm">{rec.serviceProvider ?? "—"}</TableCell>

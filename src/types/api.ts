@@ -324,6 +324,7 @@ export interface CompanyDto {
   address: string | null;
   phone: string | null;
   email: string | null;
+  timezone?: string;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -335,6 +336,20 @@ export interface UpdateCompanyRequest {
   address?: string | null;
   phone?: string | null;
   email?: string | null;
+  timezone?: string;
+}
+
+export interface UserPreferencesDto {
+  userId: string;
+  timezone: string | null;
+  timeFormat: "24h" | "12h";
+  companyTimezone: string;
+  effectiveTimezone: string;
+}
+
+export interface UpdateUserPreferencesRequest {
+  timezone?: string | null;
+  timeFormat?: "24h" | "12h";
 }
 
 export interface UserPublicRecord {
@@ -344,6 +359,8 @@ export interface UserPublicRecord {
   email: string | null;
   username: string | null;
   fullName: string;
+  timezone?: string | null;
+  timeFormat?: "24h" | "12h";
   isActive: boolean;
   lastLoginAt: string | null;
   createdAt: string;

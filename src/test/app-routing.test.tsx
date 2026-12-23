@@ -60,6 +60,10 @@ describe("App routing", () => {
       const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
 
       expect(router.matchRoutes("/planning").at(-1)?.routeId).toBe("/_erp/planning/");
+      expect(router.matchRoutes("/shop-floor").at(-1)?.routeId).toBe("/_erp/shop-floor/");
+      expect(router.matchRoutes("/shop-floor/batch-1").at(-1)?.routeId).toBe(
+        "/_erp/shop-floor/$batchId",
+      );
       expect(router.matchRoutes("/qc").at(-1)?.routeId).toBe("/_erp/qc/");
       expect(router.matchRoutes("/qc/qc-sub-1").at(-1)?.routeId).toBe("/_erp/qc/$submissionId");
 

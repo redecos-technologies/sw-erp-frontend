@@ -12,6 +12,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useDateTimeFormatter } from "@/hooks/use-datetime-format";
+import { compareTimestampsChronologically } from "@/lib/datetime";
 import type {
   PlanRevisionSummaryDto,
   ProductionPlanAuditEventDto,
@@ -27,11 +29,6 @@ const EVENT_LABELS: Record<string, string> = {
   QUANTITY_INCREASED: "Quantity Increased",
 };
 
-function formatAuditTimestamp(value: string): string {
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString();
-}
-
 export function PlanAuditHistorySection({
   auditEvents,
   revisions,
@@ -39,7 +36,11 @@ export function PlanAuditHistorySection({
   auditEvents: ProductionPlanAuditEventDto[];
   revisions: PlanRevisionSummaryDto[];
 }) {
+  const { formatTimestampWithTimezone } = useDateTimeFormatter();
   const revNumberById = new Map(revisions.map((r) => [r.id, r.revisionNumber]));
+  const orderedEvents = [...auditEvents].sort((a, b) =>
+    compareTimestampsChronologically(a.createdAt, b.createdAt),
+  );
 
   return (
     <Section
@@ -65,7 +66,7 @@ export function PlanAuditHistorySection({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {auditEvents.map((ev) => {
+            {orderedEvents.map((ev) => {
               const revNum =
                 (ev.planRevisionId ? revNumberById.get(ev.planRevisionId) : undefined) ??
                 (typeof ev.metadata?.["revisionNumber"] === "number"
@@ -102,7 +103,7 @@ export function PlanAuditHistorySection({
                   </TableCell>
 
                   <TableCell className="tabular align-top text-[11px] text-muted-foreground">
-                    {formatAuditTimestamp(ev.createdAt)}
+                    {formatTimestampWithTimezone(ev.createdAt)}
                   </TableCell>
                 </TableRow>
               );

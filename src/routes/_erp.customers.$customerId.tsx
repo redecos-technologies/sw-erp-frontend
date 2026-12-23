@@ -15,6 +15,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useErp } from "@/context/erp-context";
+import { useDateTimeFormatter } from "@/hooks/use-datetime-format";
 import {
   canManageCustomers,
   canReadCustomers,
@@ -27,12 +28,6 @@ import type { CustomerAddressDto } from "@/types/api";
 export const Route = createFileRoute("/_erp/customers/$customerId")({
   component: CustomerDetailPage,
 });
-
-function formatTimestamp(value: string | null): string {
-  if (!value) return "—";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString();
-}
 
 function AddressDetails({ address }: { address: CustomerAddressDto }) {
   const stateAndCode = [address.state, address.stateCode ? `(${address.stateCode})` : null]
@@ -56,6 +51,7 @@ function CustomerDetailPage() {
   const { customerId } = Route.useParams();
   const navigate = useNavigate();
   const { isAuthenticated, role } = useErp();
+  const { formatDateTime: formatTimestamp } = useDateTimeFormatter();
   const [activeTab, setActiveTab] = useState<"overview" | "edit">("overview");
 
   const canRead = canReadCustomers(role);
@@ -273,7 +269,7 @@ function CustomerDetailPage() {
             </Section>
 
             <Section title="Shipping address">
-              <AddressDetails address={customer.shippingAddress} />
+              <AddressDetails  address={customer.shippingAddress} />
             </Section>
           </div>
         </TabsContent>

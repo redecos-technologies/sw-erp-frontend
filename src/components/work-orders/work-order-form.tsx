@@ -25,6 +25,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { useDateTimeFormatter } from "@/hooks/use-datetime-format";
 import { ApiError } from "@/lib/api-client";
 import type {
   CreateWorkOrderRequest,
@@ -116,17 +117,16 @@ const workOrderFormSchema = z
 
 export type WorkOrderFormValues = z.infer<typeof workOrderFormSchema>;
 
-function todayDateOnly(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
-function getDefaultValues(workOrder?: WorkOrderDetailDto | null): WorkOrderFormValues {
+function getDefaultValues(
+  workOrder: WorkOrderDetailDto | null | undefined,
+  defaultOrderDate: string,
+): WorkOrderFormValues {
   return {
     customerId: workOrder?.customerId ?? "",
     title: workOrder?.title ?? "",
     customerPoNumber: workOrder?.customerPoNumber ?? "",
     customerPoDate: workOrder?.customerPoDate ?? "",
-    orderDate: workOrder?.orderDate ?? todayDateOnly(),
+    orderDate: workOrder?.orderDate ?? defaultOrderDate,
     dueDate: workOrder?.dueDate ?? "",
     notes: workOrder?.notes ?? "",
     parts: [],
@@ -218,6 +218,7 @@ export function WorkOrderForm({
   onCancel: () => void;
   onSubmit: (values: WorkOrderFormValues) => Promise<void>;
 }) {
+  const { getTodayDateKey } = useDateTimeFormatter();
   const isReleasedEdit = mode === "edit-released";
   const [customerSearch, setCustomerSearch] = useState("");
   const [newlyCreatedCustomers, setNewlyCreatedCustomers] = useState<CustomerListItemDto[]>([]);
@@ -225,7 +226,7 @@ export function WorkOrderForm({
 
   const form = useForm<WorkOrderFormValues>({
     resolver: zodResolver(workOrderFormSchema),
-    defaultValues: getDefaultValues(initialWorkOrder),
+    defaultValues: getDefaultValues(initialWorkOrder, getTodayDateKey()),
   });
 
   const { fields, append, remove } = useFieldArray({
@@ -236,7 +237,7 @@ export function WorkOrderForm({
   const initialWorkOrderId = initialWorkOrder?.id;
   useEffect(() => {
     if (initialWorkOrder) {
-      form.reset(getDefaultValues(initialWorkOrder));
+      form.reset(getDefaultValues(initialWorkOrder, getTodayDateKey()));
     }
     // Only reset when target work order identity changes so background customer refetches preserve form state.
     // eslint-disable-next-line react-hooks/exhaustive-deps

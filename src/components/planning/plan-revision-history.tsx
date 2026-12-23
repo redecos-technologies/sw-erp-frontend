@@ -13,16 +13,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useDateTimeFormatter } from "@/hooks/use-datetime-format";
 import { formatUomQuantity } from "@/lib/quantity-precision";
 import { cn } from "@/lib/utils";
 import type { WorkOrderUnitOfMeasure } from "@/types/api";
 import type { PlanRevisionSummaryDto } from "@/types/production-plans";
-
-function formatShortDate(value: string | null | undefined): string {
-  if (!value) return "—";
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString();
-}
 
 export function PlanRevisionHistory({
   revisions,
@@ -39,6 +34,7 @@ export function PlanRevisionHistory({
   unitOfMeasure: WorkOrderUnitOfMeasure;
   onSelectRevision: (revId: string) => void;
 }) {
+  const { formatDate } = useDateTimeFormatter();
   return (
     <Section
       title="Revision History"
@@ -114,9 +110,9 @@ export function PlanRevisionHistory({
                   </TableCell>
 
                   <TableCell className="align-top text-[11px] text-muted-foreground">
-                    <div>Created {formatShortDate(rev.createdAt)}</div>
-                    {rev.releasedAt && <div>Released {formatShortDate(rev.releasedAt)}</div>}
-                    {rev.cancelledAt && <div>Cancelled {formatShortDate(rev.cancelledAt)}</div>}
+                    <div>Created {formatDate(rev.createdAt)}</div>
+                    {rev.releasedAt && <div>Released {formatDate(rev.releasedAt)}</div>}
+                    {rev.cancelledAt && <div>Cancelled {formatDate(rev.cancelledAt)}</div>}
                   </TableCell>
 
                   <TableCell className="text-right align-top">

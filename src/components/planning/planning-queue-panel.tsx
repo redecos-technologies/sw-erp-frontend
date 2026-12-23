@@ -23,6 +23,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useDateTimeFormatter } from "@/hooks/use-datetime-format";
 import { normalizeProductionPlanApiError } from "@/hooks/use-production-plan-queries";
 import { formatUomQuantity } from "@/lib/quantity-precision";
 import { cn } from "@/lib/utils";
@@ -122,6 +123,7 @@ export function PlanningQueuePanel({
   onRefresh,
   canWritePlans,
 }: PlanningQueuePanelProps) {
+  const { formatDateOnly } = useDateTimeFormatter();
   const items = queueData?.items ?? [];
   const pagination = queueData?.pagination;
   const totalItems = pagination?.totalItems ?? 0;
@@ -427,7 +429,7 @@ export function PlanningQueuePanel({
                         )}
                       >
                         <Calendar className="size-3 shrink-0" />
-                        {part.dueDate}
+                        {formatDateOnly(part.dueDate)}
                       </div>
                       {item.isOverdue && (
                         <div className="mt-1">

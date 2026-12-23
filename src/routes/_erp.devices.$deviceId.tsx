@@ -1,5 +1,4 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { format, parseISO } from "date-fns";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DetailRow, PageHeader, Section } from "@/components/common/page-header";
@@ -9,6 +8,7 @@ import { DeviceActions } from "@/components/security/device-actions";
 import { AUDIT } from "@/data/security";
 import { roleLabel } from "@/config/roles";
 import { useErp } from "@/context/erp-context";
+import { useDateTimeFormatter } from "@/hooks/use-datetime-format";
 import { useDeviceQuery } from "@/hooks/use-erp-queries";
 
 export const Route = createFileRoute("/_erp/devices/$deviceId")({
@@ -21,6 +21,7 @@ export const Route = createFileRoute("/_erp/devices/$deviceId")({
 function DeviceDetail() {
   const { deviceId } = Route.useParams();
   const { role, isAuthenticated } = useErp();
+  const { formatDateTime } = useDateTimeFormatter();
   const { data: d, isLoading, isError, error, refetch } = useDeviceQuery(deviceId);
 
   if (role !== "owner") return <Unauthorized message="Device management is restricted to the company Owner." />;
@@ -52,8 +53,8 @@ function DeviceDetail() {
             {d.platform && <DetailRow label="Platform">{d.platform}</DetailRow>}
             {d.credentialId && <DetailRow label="Credential ID"><span className="break-all font-mono text-xs">{d.credentialId}</span></DetailRow>}
             {d.counter !== undefined && <DetailRow label="Sign-in counter">{d.counter}</DetailRow>}
-            <DetailRow label="Registered">{format(parseISO(d.registeredAt), "d MMM yyyy, HH:mm")}</DetailRow>
-            <DetailRow label="Last used">{d.lastUsedAt ? format(parseISO(d.lastUsedAt), "d MMM yyyy, HH:mm") : "Never"}</DetailRow>
+            <DetailRow label="Registered">{formatDateTime(d.registeredAt)}</DetailRow>
+            <DetailRow label="Last used">{d.lastUsedAt ? formatDateTime(d.lastUsedAt) : "Never"}</DetailRow>
             <DetailRow label="Onboarding">
               {d.trustedOnboarding ? (
                 <span className="inline-flex items-center gap-1 text-teal"><ShieldCheck className="size-4" />Trusted initial Owner credential</span>
@@ -67,30 +68,30 @@ function DeviceDetail() {
           <ol className="space-y-3 p-4 text-xs">
             <li>
               <p className="font-medium">Registered</p>
-              <p className="text-muted-foreground">{format(parseISO(d.registeredAt), "d MMM yyyy, HH:mm")}</p>
+              <p className="text-muted-foreground">{formatDateTime(d.registeredAt)}</p>
             </li>
             {d.approvedAt && (
               <li>
                 <p className="font-medium text-success">Approved</p>
-                <p className="text-muted-foreground">{format(parseISO(d.approvedAt), "d MMM yyyy, HH:mm")}</p>
+                <p className="text-muted-foreground">{formatDateTime(d.approvedAt)}</p>
               </li>
             )}
             {d.rejectedAt && (
               <li>
                 <p className="font-medium text-destructive">Rejected</p>
-                <p className="text-muted-foreground">{format(parseISO(d.rejectedAt), "d MMM yyyy, HH:mm")}</p>
+                <p className="text-muted-foreground">{formatDateTime(d.rejectedAt)}</p>
               </li>
             )}
             {d.revokedAt && (
               <li>
                 <p className="font-medium text-destructive">Revoked</p>
-                <p className="text-muted-foreground">{format(parseISO(d.revokedAt), "d MMM yyyy, HH:mm")}</p>
+                <p className="text-muted-foreground">{formatDateTime(d.revokedAt)}</p>
               </li>
             )}
             {events.map((e) => (
               <li key={e.at}>
                 <p className="font-medium">{e.event}</p>
-                <p className="text-muted-foreground">{format(parseISO(e.at), "d MMM, HH:mm")}</p>
+                <p className="text-muted-foreground">{formatDateTime(e.at)}</p>
               </li>
             ))}
           </ol>

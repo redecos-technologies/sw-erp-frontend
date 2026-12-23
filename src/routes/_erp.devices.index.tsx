@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { format, parseISO } from "date-fns";
 import { MonitorSmartphone, Hourglass, CheckCircle2, XCircle, Ban, ShieldCheck } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -11,6 +10,7 @@ import { EmptyState, ErrorState, LoadingState, Unauthorized } from "@/components
 import { DeviceActions } from "@/components/security/device-actions";
 import { roleLabel } from "@/config/roles";
 import { useErp } from "@/context/erp-context";
+import { useDateTimeFormatter } from "@/hooks/use-datetime-format";
 import { useDevicesQuery } from "@/hooks/use-erp-queries";
 
 export const Route = createFileRoute("/_erp/devices/")({
@@ -23,6 +23,7 @@ const TABS = ["ALL", "PENDING", "APPROVED", "REJECTED", "REVOKED"] as const;
 
 function DevicesPage() {
   const { role, isAuthenticated } = useErp();
+  const { formatDate, formatDateTime } = useDateTimeFormatter();
   const [tab, setTab] = useState<(typeof TABS)[number]>("PENDING");
   const { data: devices = [], isLoading, isError, error, refetch } = useDevicesQuery();
 
@@ -83,9 +84,9 @@ function DevicesPage() {
                     </TableCell>
                     <TableCell className="whitespace-nowrap px-3 py-2 text-xs">{d.userName}</TableCell>
                     <TableCell className="whitespace-nowrap px-3 py-2 text-xs">{roleLabel(d.role)}</TableCell>
-                    <TableCell className="tabular whitespace-nowrap px-3 py-2 text-xs">{format(parseISO(d.registeredAt), "d MMM yyyy")}</TableCell>
+                    <TableCell className="tabular whitespace-nowrap px-3 py-2 text-xs">{formatDate(d.registeredAt)}</TableCell>
                     <TableCell className="tabular whitespace-nowrap px-3 py-2 text-xs">
-                      {d.lastUsedAt ? format(parseISO(d.lastUsedAt), "d MMM, HH:mm") : <span className="text-muted-foreground">Never</span>}
+                      {d.lastUsedAt ? formatDateTime(d.lastUsedAt) : <span className="text-muted-foreground">Never</span>}
                     </TableCell>
                     <TableCell className="px-3 py-2"><StatusBadge status={d.status} /></TableCell>
                     <TableCell className="px-3 py-2 text-xs">

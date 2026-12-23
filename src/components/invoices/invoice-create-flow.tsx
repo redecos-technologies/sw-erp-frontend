@@ -25,6 +25,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
+import { useDateTimeFormatter } from "@/hooks/use-datetime-format";
 import type { WorkOrderInvoiceCandidate } from "@/services/invoice-service";
 import type {
   CreateInvoiceLineInput,
@@ -69,8 +70,9 @@ export function InvoiceCreateFlow({
   onSubmitInvoice: (payload: CreateInvoiceRequest) => Promise<void>;
   onCancel: () => void;
 }) {
+  const { getTodayDateKey } = useDateTimeFormatter();
   const [mode, setMode] = useState<InvoiceCreationMode>("PART_WISE");
-  const [invoiceDate, setInvoiceDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [invoiceDate, setInvoiceDate] = useState(() => getTodayDateKey());
   const [notes, setNotes] = useState("");
   const [lineDrafts, setLineDrafts] = useState<Record<string, LineDraftState>>({});
   const [error, setError] = useState<string | null>(null);
